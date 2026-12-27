@@ -628,7 +628,7 @@ input[type="file"]{font-size:13px;color:var(--muted)}
         <h3><i class="fa-solid fa-trophy"></i> Eindstand opslaan</h3>
         <div class="form-row">
           <label>Seizoen</label>
-          <select id="standing-season"></select>
+          <select id="standing-season" onchange="populateStandingInputs()"></select>
         </div>
         <div class="standing-inputs" id="standing-inputs"></div>
         <div style="margin-top:16px">
@@ -914,7 +914,7 @@ input[type="file"]{font-size:13px;color:var(--muted)}
 <div class="modal-overlay" id="import-modal">
   <div class="modal">
     <h3><i class="fa-solid fa-file-import"></i> Data importeren</h3>
-    <p style="font-size:13px;color:#888;margin-bottom:16px">Importeer je data uit de oude versie (1.0). Je kunt een bestand uploaden of de data plakken.</p>
+    <p style="font-size:13px;color:#888;margin-bottom:16px">Zet een back-upbestand terug of importeer je data uit de oude versie (1.0). Je kunt een bestand uploaden of de data plakken.</p>
     <div style="margin-bottom:12px">
       <p style="font-size:12px;color:#888;margin-bottom:6px">Optie 1: Bestand uploaden</p>
       <input type="file" id="import-file" accept=".json" style="font-size:13px;color:#888">
@@ -923,6 +923,10 @@ input[type="file"]{font-size:13px;color:var(--muted)}
       <p style="font-size:12px;color:#888;margin-bottom:6px">Optie 2: Data plakken</p>
       <textarea id="import-text" placeholder="Plak hier je JSON data" style="min-height:100px"></textarea>
     </div>
+    <label style="display:flex;gap:10px;align-items:flex-start;font-size:13px;margin-bottom:16px;cursor:pointer">
+      <input type="checkbox" id="import-vervang" style="width:auto;margin-top:2px">
+      <span>Vervang careers en teams die ik al heb<br><span style="font-size:12px;color:var(--muted)">Kies dit om een back-up terug te zetten. Wat je na die back-up aan deze careers hebt toegevoegd, verdwijnt dan.</span></span>
+    </label>
     <div style="background:#0a0e1a;border-radius:8px;padding:12px;margin-bottom:16px">
       <p style="font-size:12px;color:var(--accent2);margin-bottom:8px">Hoe exporteer je uit de oude app?</p>
       <p style="font-size:11px;color:#888">1. Open de oude app in je browser</p>
@@ -1064,7 +1068,7 @@ function showExistingAccounts() {
   const el = document.getElementById('existing-accounts');
   if (!accounts.length) { el.innerHTML = ''; return; }
   el.innerHTML = `<p style="font-size:12px;color:#888;margin-bottom:8px">Of log in op een bestaand account:</p>` +
-    accounts.map(a => `<button class="btn btn-outline" style="width:100%;margin-bottom:6px;display:flex;align-items:center;justify-content:center;gap:8px" onclick="loginExisting('${a.uid}','${a.name.replace(/'/g,"\\'")}')">
+    accounts.map(a => `<button class="btn btn-outline" style="width:100%;margin-bottom:6px;display:flex;align-items:center;justify-content:center;gap:8px" onclick="loginExisting('${a.uid}','${jsAttr(a.name)}')">
       <i class="fa-solid fa-user" style="color:var(--accent)"></i> ${esc(a.name)}
     </button>`).join('');
 }
@@ -1072,6 +1076,11 @@ function showExistingAccounts() {
 async function doLogin() {
   const name = document.getElementById('login-name').value.trim();
   if (!name) return alert('Vul je naam in');
+  // Nog ingelogd op dit apparaat? Een andere naam mag dat account niet hernoemen.
+  const nogIngelogd = auth.currentUser && getSavedAccounts().find(a => a.uid === auth.currentUser.uid);
+  if (nogIngelogd && nogIngelogd.name.toLowerCase() !== name.toLowerCase()) {
+    return alert('Op dit apparaat is ' + nogIngelogd.name + ' nog ingelogd. Kies dat account hieronder en log eerst uit. Daarna kun je een nieuw account maken.');
+  }
   localStorage.setItem('fc26_username', name);
   if (auth.currentUser) {
     await loadUserData(auth.currentUser.uid, name);
@@ -1099,13 +1108,30 @@ async function loginExisting(uid, name) {
   }
 }
 
-function doLogout() {
-  const acc = getSavedAccounts().find(a => a.uid === currentUserId);
+async function doLogout() {
+  if (!isViewingFriend && !(await flushSave()) &&
+      !confirm('Je laatste wijziging is nog niet opgeslagen (geen verbinding?). Toch uitloggen? Dan ben je die wijziging kwijt.')) return;
+  // Zonder code kun je nooit meer terug in dit account: maak er dus eerst een.
+  try {
+    const code = await zorgVoorCode();
+    if (code.nieuw) alert('Voordat je uitlogt: dit is je account code.\n\n' + code.secret + '\n\nBewaar deze goed. Hiermee kun je op elk apparaat weer inloggen.');
+  } catch(e) {
+    if (e.code !== 'auth/provider-already-linked') {
+      return alert('Uitloggen is niet gelukt: er kon geen account code gemaakt worden, en zonder code kun je niet meer terug. Probeer het opnieuw met internet.');
+    }
+    if (!confirm('Je account heeft een code, maar die staat niet op dit apparaat. Zonder die code kun je hier niet meer inloggen. Toch uitloggen?')) return;
+  }
+  clearTimeout(saveTimeout);
+  if (unsubscribeSync) { unsubscribeSync(); unsubscribeSync = null; }
+  if (unsubscribeReactions) { unsubscribeReactions(); unsubscribeReactions = null; }
+  verlaatVriend();
+  dataLoaded = false;
+  currentUserId = null;
+  localStorage.removeItem('fc26_username');
   document.getElementById('login-screen').style.display = '';
   document.getElementById('main-app').style.display = 'none';
-  localStorage.removeItem('fc26_username');
-  if (acc && acc.secret) auth.signOut();
   showExistingAccounts();
+  await auth.signOut();
 }
 
 let unsubscribeSync = null;
@@ -1117,8 +1143,67 @@ let saveErrorShown = false;
 // Zonder deze controle kan een mislukte laadpoging (geen internet) de lege
 // beginstand naar de server schrijven en zo alles overschrijven.
 let dataLoaded = false;
+// De laatst bekende serverversie. Nodig om wijzigingen van twee apparaten samen te voegen.
+let baseData = null;
+
+function kloon(x) { return JSON.parse(JSON.stringify(x)); }
+
+function zetEigenData(d) {
+  baseData = kloon(d);
+  data = d;
+  if (!data.teams || !data.teams.length) data.teams = defaultTeams;
+  if (!data.careers) data.careers = [];
+  career = data.activeCareerId ? data.careers.find(c => c.id === data.activeCareerId) || null : null;
+  syncedVersion = localVersion;
+  dataLoaded = true;
+}
+
+/* samenvoegen:begin (getest in tests/samenvoegen.test.js) */
+function gelijk(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a), kb = Object.keys(b);
+  return ka.length === kb.length && ka.every(k => k in b && gelijk(a[k], b[k]));
+}
+// Voegt twee versies samen die allebei van `basis` komen. Is iets op beide plekken
+// gewijzigd, dan wint dit apparaat. undefined betekent: verwijderd.
+function samenvoegen(basis, lokaal, server) {
+  if (gelijk(lokaal, basis)) return server;
+  if (gelijk(server, basis) || gelijk(lokaal, server)) return lokaal;
+  if (lokaal === undefined) return server;
+  if (!lokaal || !server || typeof lokaal !== 'object' || typeof server !== 'object' || Array.isArray(lokaal) !== Array.isArray(server)) return lokaal;
+  if (Array.isArray(lokaal)) {
+    const sleutel = x => x && typeof x === 'object' ? (x.id !== undefined ? x.id : x.name !== undefined ? x.name : x.season) : x;
+    const [b, l, s] = [Array.isArray(basis) ? basis : [], lokaal, server].map(lijst => {
+      const m = new Map(lijst.map(x => [sleutel(x), x]));
+      return m.size === lijst.length && !m.has(undefined) ? m : null;
+    });
+    if (!b || !l || !s) return lokaal;
+    const uit = [];
+    s.forEach((x, k) => { const v = samenvoegen(b.get(k), l.get(k), x); if (v !== undefined) uit.push(v); });
+    // Nieuw op dit apparaat: vooraan blijft vooraan (wedstrijden), achteraan blijft achteraan.
+    const voor = [], achter = [];
+    let bekendGezien = false;
+    l.forEach((x, k) => {
+      if (s.has(k)) { bekendGezien = true; return; }
+      const v = samenvoegen(b.get(k), x, undefined);
+      if (v !== undefined) (bekendGezien ? achter : voor).push(v);
+    });
+    return voor.concat(uit, achter);
+  }
+  const b = basis && typeof basis === 'object' ? basis : {}, uit = {};
+  new Set(Object.keys(server).concat(Object.keys(lokaal))).forEach(k => {
+    const v = samenvoegen(b[k], lokaal[k], server[k]);
+    if (v !== undefined) uit[k] = v;
+  });
+  return uit;
+}
+/* samenvoegen:eind */
 
 async function loadUserData(uid, name) {
+  clearTimeout(saveTimeout);
+  dataLoaded = false;
+  if (isViewingFriend) verlaatVriend();
   currentUserId = uid;
   document.getElementById('display-name').textContent = name;
   document.getElementById('login-screen').style.display = 'none';
@@ -1128,14 +1213,11 @@ async function loadUserData(uid, name) {
   try {
     await db.collection('users').doc(uid).set({ name, lastSeen: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
     const doc = await db.collection('users').doc(uid).collection('data').doc('main').get();
+    if (currentUserId !== uid) return;
     if (doc.exists) {
-      data = doc.data();
-      if (!data.teams || !data.teams.length) data.teams = defaultTeams;
-      if (!data.careers) data.careers = [];
-      dataLoaded = true;
+      zetEigenData(doc.data());
     } else {
-      data = { teams: defaultTeams, careers: [], activeCareerId: null };
-      dataLoaded = true;
+      zetEigenData({ teams: defaultTeams, careers: [], activeCareerId: null });
       await saveToFirebase();
     }
     setSyncStatus('Gesynchroniseerd');
@@ -1148,7 +1230,7 @@ async function loadUserData(uid, name) {
     alert('Kon je gegevens niet laden (verbindingsprobleem).\n\nJe careers worden nu niet getoond, maar er is niets verwijderd. Er wordt met opzet niets opgeslagen zolang dit probleem er is, zodat je gegevens veilig blijven.\n\nSluit de app en probeer het opnieuw met een goede internetverbinding.');
   }
 
-  if (data.activeCareerId) career = data.careers.find(c => c.id === data.activeCareerId) || null;
+  career = data.careers.find(c => c.id === data.activeCareerId) || null;
   applyTheme();
   initApp();
   bereidLogosVoor();
@@ -1296,14 +1378,10 @@ function startRealtimeSync(uid) {
       // Eigen schrijfactie: Firestore stuurt die direct terug als lokale echo.
       if (doc.metadata && doc.metadata.hasPendingWrites) return;
       // Nog niet opgeslagen lokale wijzigingen: nooit overschrijven met serverdata.
-      if (saveInFlight || localVersion > syncedVersion) return;
+      if (saveInFlight || (dataLoaded && localVersion > syncedVersion)) return;
       const newData = doc.data();
       if (!newData) return;
-      if (!newData.teams || !newData.teams.length) newData.teams = defaultTeams;
-      if (!newData.careers) newData.careers = [];
-      data = newData;
-      if (data.activeCareerId) career = data.careers.find(c => c.id === data.activeCareerId) || null;
-      else career = null;
+      zetEigenData(newData);
       refreshAll();
       renderTeams();
       setSyncStatus('Gesynchroniseerd (live)');
@@ -1328,16 +1406,33 @@ async function saveToFirebase() {
   if (!dataLoaded) { setSyncStatus('Niet opgeslagen - gegevens zijn niet geladen'); return; }
   // Nooit twee schrijfacties tegelijk: even wachten en opnieuw proberen.
   if (saveInFlight) { clearTimeout(saveTimeout); saveTimeout = setTimeout(saveToFirebase, 300); return; }
-  const version = localVersion;
+  const version = localVersion, uid = currentUserId, verstuurd = kloon(data), basis = baseData;
+  const ref = db.collection('users').doc(uid).collection('data').doc('main');
   saveInFlight = true;
   setSyncStatus('Opslaan...');
   try {
-    await db.collection('users').doc(currentUserId).collection('data').doc('main').set(data);
+    // Eerst kijken wat er online staat: een ander apparaat kan intussen iets hebben toegevoegd.
+    const opgeslagen = await db.runTransaction(async tx => {
+      const doc = await tx.get(ref);
+      const samen = doc.exists ? samenvoegen(basis, verstuurd, doc.data()) : verstuurd;
+      tx.set(ref, samen);
+      return samen;
+    });
+    if (uid !== currentUserId) return;
+    baseData = kloon(opgeslagen);
+    if (!isViewingFriend && !gelijk(opgeslagen, verstuurd)) {
+      data = samenvoegen(verstuurd, data, kloon(opgeslagen));
+      career = data.careers.find(c => c.id === data.activeCareerId) || null;
+      applyTheme();refreshAll();renderTeams();
+    }
     if (version > syncedVersion) syncedVersion = version;
     saveErrorShown = false;
     setSyncStatus(localVersion > syncedVersion ? 'Opslaan...' : 'Gesynchroniseerd (live)');
   } catch(e) {
     console.error('Opslaan mislukt:', e);
+    if (uid !== currentUserId) return;
+    if (dataSizeKB() <= 900) { clearTimeout(saveTimeout); saveTimeout = setTimeout(saveToFirebase, 5000); }
+    if (e.code === 'unavailable' || e.code === 'aborted') { setSyncStatus('Nog niet opgeslagen - geen verbinding, ik probeer het opnieuw...'); return; }
     setSyncStatus('Fout bij opslaan!');
     // syncedVersion blijft achter, dus de live-sync overschrijft je wijziging niet.
     if (!saveErrorShown) {
@@ -1363,6 +1458,15 @@ function save() {
   saveTimeout = setTimeout(saveToFirebase, 500);
 }
 
+// Slaat openstaande wijzigingen nu op. Geeft false terug als dat niet lukt.
+async function flushSave() {
+  if (!dataLoaded || isViewingFriend) return true;
+  clearTimeout(saveTimeout);
+  while (saveInFlight) await new Promise(r => setTimeout(r, 100));
+  if (localVersion > syncedVersion) await saveToFirebase();
+  return localVersion <= syncedVersion;
+}
+
 function setSyncStatus(msg) {
   document.getElementById('sync-status').textContent = msg;
 }
@@ -1370,13 +1474,21 @@ function setSyncStatus(msg) {
 // ============================================
 // VIEWING FRIENDS
 // ============================================
+// Gegevens van anderen niet vertrouwen: tekens waarmee je code in de pagina kunt
+// zetten worden vervangen door tekens die er hetzelfde uitzien.
+function schoon(x, sleutel) {
+  if (typeof x === 'string') return sleutel === 'id' ? x.replace(/[^\w-]/g, '') : x.replace(/</g, '‹').replace(/>/g, '›').replace(/"/g, '”');
+  if (Array.isArray(x)) return x.map(v => schoon(v));
+  if (x && typeof x === 'object') return Object.fromEntries(Object.entries(x).map(([k, v]) => [schoon(k), schoon(v, k)]));
+  return x;
+}
 let _usersDataCache = null, _usersDataCacheAt = 0;
 async function fetchUsersWithData(forceRefresh) {
   if (!forceRefresh && _usersDataCache && Date.now() - _usersDataCacheAt < 20000) return _usersDataCache;
   const snap = await db.collection('users').get();
   const results = await Promise.all(snap.docs.map(async doc => {
     const dataDoc = await db.collection('users').doc(doc.id).collection('data').doc('main').get();
-    return { uid: doc.id, name: doc.data().name || 'Onbekend', data: dataDoc.exists ? dataDoc.data() : null };
+    return { uid: doc.id, name: doc.data().name || 'Onbekend', data: dataDoc.exists ? schoon(dataDoc.data()) : null };
   }));
   _usersDataCache = results;
   _usersDataCacheAt = Date.now();
@@ -1392,7 +1504,7 @@ async function loadFriends() {
     snap.forEach(doc => {
       const u = doc.data();
       if (doc.id === currentUserId) return;
-      html += `<div class="friend-card" onclick="viewFriend('${doc.id}','${(u.name||'').replace(/'/g,"\\'")}')">
+      html += `<div class="friend-card" onclick="viewFriend('${doc.id}','${jsAttr(u.name||'')}')">
         <div class="friend-name"><i class="fa-solid fa-user" style="margin-right:8px;color:var(--accent)"></i>${esc(u.name||'Onbekend')}</div>
         <div class="friend-detail">Tik om career modes te bekijken</div>
       </div>`;
@@ -1408,8 +1520,9 @@ async function viewFriend(uid, name) {
   try {
     const doc = await db.collection('users').doc(uid).collection('data').doc('main').get();
     if (!doc.exists) { alert('Geen data gevonden'); return; }
+    if (!(await flushSave())) { alert('Je laatste wijziging is nog niet opgeslagen. Wacht even en probeer het opnieuw.'); return; }
     isViewingFriend = true;
-    data = doc.data();
+    data = schoon(doc.data());
     if (!data.teams) data.teams = defaultTeams;
     if (!data.careers) data.careers = [];
     career = data.activeCareerId ? data.careers.find(c => c.id === data.activeCareerId) || null : null;
@@ -1429,20 +1542,30 @@ async function viewFriend(uid, name) {
   }
 }
 
-async function stopViewing() {
+function verlaatVriend() {
   isViewingFriend = false;
   document.getElementById('viewing-banner').style.display = 'none';
   document.querySelectorAll('.edit-only').forEach(el => el.style.display = '');
-  viewingUid = currentUserId;
-  startReactionsSync(currentUserId);
+}
 
-  const doc = await db.collection('users').doc(currentUserId).collection('data').doc('main').get();
-  if (doc.exists) {
-    data = doc.data();
-    if (!data.teams) data.teams = defaultTeams;
-    if (!data.careers) data.careers = [];
+async function stopViewing() {
+  const uid = currentUserId;
+  setSyncStatus('Je eigen gegevens laden...');
+  let doc;
+  try {
+    doc = await db.collection('users').doc(uid).collection('data').doc('main').get();
+  } catch(e) {
+    setSyncStatus('Kon je eigen gegevens niet laden');
+    alert('Kon je eigen gegevens niet laden. Je kijkt nog bij je vriend. Probeer het opnieuw met internet.');
+    return;
   }
-  career = data.activeCareerId ? data.careers.find(c => c.id === data.activeCareerId) || null : null;
+  if (!isViewingFriend || currentUserId !== uid) return;
+  // Pas hier mag er weer opgeslagen worden: eerst staan je eigen gegevens er weer.
+  zetEigenData(doc.exists ? doc.data() : { teams: defaultTeams, careers: [], activeCareerId: null });
+  verlaatVriend();
+  viewingUid = uid;
+  startReactionsSync(uid);
+  applyTheme();
   refreshAll();
   renderTeams();
   setSyncStatus('Gesynchroniseerd');
@@ -1625,7 +1748,10 @@ function pickTeam(name){
   if(el){el.value=name;updateTeamPickBtn(_teamPickerTarget);}
   closeModal('team-picker');
 }
-function populateStandingInputs(){const league=getLeague();const el=document.getElementById('standing-inputs');el.innerHTML=league.trophies.map(t=>{if(t.type==='pos')return`<div class="standing-input"><label>${t.label} - Positie</label><input type="number" id="pos-${t.id}" min="1" max="${t.max}" placeholder="Positie (1-${t.max})"></div><div class="standing-input"><label>${t.label} - Punten</label><input type="number" id="pts-${t.id}" min="0" placeholder="Punten"></div>`;if(t.type==='round')return`<div class="standing-input"><label>${t.label}</label><select id="pos-${t.id}"><option value="">-- Kies --</option>${ROUND_OPTIONS.map(o=>`<option>${o}</option>`).join('')}</select></div>`;return`<div class="standing-input"><label>${t.label}</label><select id="pos-${t.id}"><option value="">-- Kies --</option>${FINAL_OPTIONS.map(o=>`<option>${o}</option>`).join('')}</select></div>`;}).join('');}
+function populateStandingInputs(){const league=getLeague();const el=document.getElementById('standing-inputs');el.innerHTML=league.trophies.map(t=>{if(t.type==='pos')return`<div class="standing-input"><label>${t.label} - Positie</label><input type="number" id="pos-${t.id}" min="1" max="${t.max}" placeholder="Positie (1-${t.max})"></div><div class="standing-input"><label>${t.label} - Punten</label><input type="number" id="pts-${t.id}" min="0" placeholder="Punten"></div>`;if(t.type==='round')return`<div class="standing-input"><label>${t.label}</label><select id="pos-${t.id}"><option value="">-- Kies --</option>${ROUND_OPTIONS.map(o=>`<option>${o}</option>`).join('')}</select></div>`;return`<div class="standing-input"><label>${t.label}</label><select id="pos-${t.id}"><option value="">-- Kies --</option>${FINAL_OPTIONS.map(o=>`<option>${o}</option>`).join('')}</select></div>`;}).join('');
+  const st=(career&&career.standings&&career.standings[document.getElementById('standing-season').value])||{};
+  league.trophies.forEach(t=>{document.getElementById('pos-'+t.id).value=st[t.id]||'';if(t.type==='pos')document.getElementById('pts-'+t.id).value=st[t.id+'_pts']||'';});
+}
 function populatePlayers(){if(!career)return;['prog-player','chart-player'].forEach(id=>{const el=document.getElementById(id);if(!el)return;const val=el.value;const isChart=id==='chart-player';el.innerHTML=isChart?'<option value="">Kies een speler</option>':'';career.players.sort((a,b)=>a.name.localeCompare(b.name)).forEach(p=>el.innerHTML+=`<option value="${p.id}">${esc(p.name)} (${p.position})</option>`);if(val)el.value=val;});}
 
 function nextSeasonName(current){const m=current.match(/(\d{2})\/(\d{2})/);if(m){const a=parseInt(m[2]),b=a+1;return`${String(a).padStart(2,'0')}/${String(b%100).padStart(2,'0')}`;}return null;}
@@ -2455,7 +2581,7 @@ document.getElementById('team-logo-file').addEventListener('change',function(e){
 function addTeam(){if(isViewingFriend)return;const name=document.getElementById('team-name').value.trim();if(!name)return alert('Vul een teamnaam in');if(data.teams.find(t=>t.name===name))return alert('Team bestaat al');data.teams.push({name,logo:pendingLogoBase64||document.getElementById('team-logo').value.trim(),color:document.getElementById('team-color').value});save();document.getElementById('team-name').value='';document.getElementById('team-logo').value='';document.getElementById('team-logo-file').value='';document.getElementById('logo-preview-row').style.display='none';pendingLogoBase64='';const q=document.getElementById('filter-team-manage');if(q)q.value='';populateTeamSelects();renderTeams();}
 function deleteTeam(name){if(isViewingFriend||!confirm(`${name} verwijderen?`))return;data.teams=data.teams.filter(t=>t.name!==name);save();populateTeamSelects();renderTeams();}
 function changeTeamLogo(name){if(isViewingFriend)return;const input=document.createElement('input');input.type='file';input.accept='image/*';input.onchange=function(e){const file=e.target.files[0];if(!file)return;resizeImg(file,function(d){const t=data.teams.find(x=>x.name===name);if(t){t.logo=d;save();renderTeams();renderCareerBar();}});};input.click();}
-function renderTeams(){const el=document.getElementById('teams-list');const q=(document.getElementById('filter-team-manage')?.value||'').trim().toLowerCase();let sorted=[...data.teams].sort((a,b)=>a.name.localeCompare(b.name));if(q)sorted=sorted.filter(t=>t.name.toLowerCase().includes(q));if(!sorted.length){el.innerHTML=`<div class="no-data" style="grid-column:1/-1">${data.teams.length?'Geen teams gevonden':'Nog geen teams'}</div>`;return;}el.innerHTML=sorted.map(t=>`<div style="background:#111827;border-radius:10px;padding:12px 16px;border:1px solid #1e2a3a;display:flex;align-items:center;gap:10px;justify-content:space-between"><div style="display:flex;align-items:center;gap:10px;cursor:pointer" onclick="changeTeamLogo('${t.name.replace(/'/g,"\\'")}')"> ${teamLogo(t.name)} <span style="font-size:14px;font-weight:500">${esc(t.name)}</span>${isViewingFriend?'':`<i class="fa-solid fa-camera" style="font-size:11px;color:#555"></i>`}</div>${isViewingFriend?'':`<button class="btn btn-danger btn-sm" onclick="deleteTeam('${t.name.replace(/'/g,"\\'")}')"><i class="fa-solid fa-trash"></i></button>`}</div>`).join('');}
+function renderTeams(){const el=document.getElementById('teams-list');const q=(document.getElementById('filter-team-manage')?.value||'').trim().toLowerCase();let sorted=[...data.teams].sort((a,b)=>a.name.localeCompare(b.name));if(q)sorted=sorted.filter(t=>t.name.toLowerCase().includes(q));if(!sorted.length){el.innerHTML=`<div class="no-data" style="grid-column:1/-1">${data.teams.length?'Geen teams gevonden':'Nog geen teams'}</div>`;return;}el.innerHTML=sorted.map(t=>`<div style="background:#111827;border-radius:10px;padding:12px 16px;border:1px solid #1e2a3a;display:flex;align-items:center;gap:10px;justify-content:space-between"><div style="display:flex;align-items:center;gap:10px;cursor:pointer" onclick="changeTeamLogo('${jsAttr(t.name)}')"> ${teamLogo(t.name)} <span style="font-size:14px;font-weight:500">${esc(t.name)}</span>${isViewingFriend?'':`<i class="fa-solid fa-camera" style="font-size:11px;color:#555"></i>`}</div>${isViewingFriend?'':`<button class="btn btn-danger btn-sm" onclick="deleteTeam('${jsAttr(t.name)}')"><i class="fa-solid fa-trash"></i></button>`}</div>`).join('');}
 
 const TF_LABELS={'buy':'Gekocht','sell':'Verkocht','loan-in':'Gehuurd','loan-out':'Verhuurd','free':'Transfervrij'};
 const TF_ICONS={'buy':'fa-arrow-right-to-bracket','sell':'fa-arrow-right-from-bracket','loan-in':'fa-arrow-right-to-bracket','loan-out':'fa-arrow-right-from-bracket','free':'fa-handshake'};
@@ -3155,19 +3281,22 @@ function emailForCode(code){
   return 'u'+h1.toString(16)+h2.toString(16)+'@fc26tracker.app';
 }
 
-async function showMyCode(){
+async function zorgVoorCode(){
   const existing=getSavedAccounts().find(a=>a.uid===currentUserId);
-  if(existing&&existing.secret){
-    alert('Jouw account code: '+existing.secret+'\n\nVul deze code in op je andere apparaat om op hetzelfde account in te loggen.');
-    return;
-  }
+  if(existing&&existing.secret)return{secret:existing.secret,nieuw:false};
   const secret=generateSecretCode();
-  const email=emailForCode(secret);
+  await auth.currentUser.linkWithCredential(firebase.auth.EmailAuthProvider.credential(emailForCode(secret),secret));
+  saveAccount(currentUserId,document.getElementById('display-name').textContent,secret);
+  return{secret,nieuw:true};
+}
+
+async function showMyCode(){
   try{
-    const cred=firebase.auth.EmailAuthProvider.credential(email,secret);
-    await auth.currentUser.linkWithCredential(cred);
-    const name=document.getElementById('display-name').textContent;
-    saveAccount(currentUserId,name,secret);
+    const {secret,nieuw}=await zorgVoorCode();
+    if(!nieuw){
+      alert('Jouw account code: '+secret+'\n\nVul deze code in op je andere apparaat om op hetzelfde account in te loggen.');
+      return;
+    }
     alert('Jouw account code: '+secret+'\n\nBewaar deze goed! Vul hem in op je andere apparaat om op hetzelfde account in te loggen. Zonder deze code kun je hier later niet meer opnieuw inloggen.');
   }catch(e){
     console.error(e);
@@ -3183,6 +3312,8 @@ async function loginWithCode(){
   const code=document.getElementById('login-code').value.trim().toUpperCase();
   if(!code)return alert('Vul een code in');
   const email=emailForCode(code);
+  // Een oude naam op dit apparaat mag niet op het account van deze code terechtkomen.
+  localStorage.removeItem('fc26_username');
   try{
     const cred=await auth.signInWithEmailAndPassword(email,code);
     const uid=cred.user.uid;
@@ -3190,8 +3321,11 @@ async function loginWithCode(){
     const name=(profileDoc.exists&&profileDoc.data().name)||'Onbekend';
     localStorage.setItem('fc26_username',name);
     saveAccount(uid,name,code);
+    await loadUserData(uid,name);
   }catch(e){
-    console.error(e);alert('Code niet gevonden of onjuist.');
+    console.error(e);
+    const fouteCode=String(e.code||'').startsWith('auth/')&&e.code!=='auth/network-request-failed';
+    alert(fouteCode?'Code niet gevonden of onjuist.':'Inloggen is niet gelukt door een verbindingsprobleem. Probeer het opnieuw.');
   }
 }
 
@@ -3264,34 +3398,44 @@ async function loadLeaderboard(){
 }
 
 function doImport(){
+  if(isViewingFriend)return alert('Ga eerst terug naar je eigen data.');
+  if(!dataLoaded)return alert('Je gegevens zijn niet geladen. Probeer het opnieuw met internet.');
   let raw = document.getElementById('import-text').value.trim();
   const file = document.getElementById('import-file').files[0];
 
   function processImport(jsonStr){
     try {
       const imported = JSON.parse(jsonStr);
-      if(!imported||typeof imported!=='object') return alert('Ongeldige data');
-      if(imported.careers&&imported.careers.length){
-        imported.careers.forEach(c=>{
-          if(!data.careers.find(x=>x.id===c.id)) data.careers.push(c);
-        });
-      }
-      if(imported.teams&&imported.teams.length){
-        imported.teams.forEach(t=>{
-          if(!data.teams.find(x=>x.name===t.name)) data.teams.push(t);
-        });
-      }
-      if(imported.activeCareerId&&!data.activeCareerId){
-        data.activeCareerId=imported.activeCareerId;
-        career=data.careers.find(c=>c.id===data.activeCareerId)||null;
-      }
+      if(!imported||!(Array.isArray(imported.careers)||Array.isArray(imported.teams))) return alert('In dit bestand staan geen careers of teams.');
+      const vervang=document.getElementById('import-vervang').checked;
+      if(vervang)makeSeasonSnapshot('voor importeren');
+      const tel={nieuw:0,vervangen:0,overgeslagen:0};
+      (imported.careers||[]).forEach(c=>{
+        const i=data.careers.findIndex(x=>x.id===c.id);
+        if(i<0){data.careers.push(c);tel.nieuw++;}
+        else if(vervang){data.careers[i]=c;tel.vervangen++;}
+        else tel.overgeslagen++;
+      });
+      (imported.teams||[]).forEach(t=>{
+        const i=data.teams.findIndex(x=>x.name===t.name);
+        if(i<0)data.teams.push(t);
+        else if(vervang)data.teams[i]=t;
+      });
+      ['compLogos','compKleuren'].forEach(k=>{
+        if(imported[k])data[k]=vervang?{...data[k],...imported[k]}:{...imported[k],...data[k]};
+      });
+      if(!data.activeCareerId)data.activeCareerId=imported.activeCareerId||null;
+      career=data.careers.find(c=>c.id===data.activeCareerId)||null;
       save();
       closeModal('import-modal');
       document.getElementById('import-text').value='';
       document.getElementById('import-file').value='';
+      document.getElementById('import-vervang').checked=false;
+      applyTheme();
       refreshAll();
       renderTeams();
-      alert('Data geimporteerd! '+data.careers.length+' career modes geladen.');
+      alert('Klaar: '+tel.nieuw+' careers toegevoegd, '+tel.vervangen+' vervangen.'+
+        (tel.overgeslagen?'\n\n'+tel.overgeslagen+' overgeslagen omdat je die al hebt. Wil je de versie uit het bestand? Importeer dan opnieuw en vink "Vervang" aan.':''));
     } catch(e){
       alert('Fout bij importeren: ongeldige JSON data');
     }
