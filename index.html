@@ -65,7 +65,7 @@ header h1{flex:1;min-width:0;font-size:22px;font-weight:700;letter-spacing:-.02e
 /* ---- de wereld van een competitie ---- */
 .wereld{position:absolute;left:0;top:0;right:0;height:250px;overflow:hidden}
 .wereld.hoog{height:440px}
-.w-laag{position:absolute;inset:0;overflow:hidden;animation:wereld .6s ease-out}
+.w-laag{position:absolute;inset:0 0 4px;overflow:hidden;animation:wereld .6s ease-out}
 .w-schuif{position:absolute;inset:0 -200px 0 -90px;animation:schuif 9s linear infinite}
 .w-ring{position:absolute;left:calc(50% - 450px);top:-190px;width:900px;height:900px;border-radius:50%;animation:puls 8s ease-in-out infinite}
 .w-ster{position:absolute;inset:0;background-size:390px 470px;animation:fonkel 4s ease-in-out infinite}
@@ -73,7 +73,7 @@ header h1{flex:1;min-width:0;font-size:22px;font-weight:700;letter-spacing:-.02e
 .w-slinger+.w-slinger{animation-duration:6.5s}
 .w-club{position:absolute;left:-120px;top:66px;opacity:.2;transform:rotate(-10deg);display:none}
 .wereld.hoog .w-club{display:block}
-.wereld::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:150px;background:linear-gradient(rgba(10,10,12,0),#0A0A0C 94%)}
+.wereld::after{content:'';position:absolute;left:-2px;right:-2px;bottom:-1px;height:150px;background:linear-gradient(rgba(10,10,12,0),#0A0A0C 94%)}
 @keyframes wereld{from{clip-path:circle(0 at 50% 70%)}to{clip-path:circle(150% at 50% 70%)}}
 @keyframes schuif{to{transform:translateX(-78px)}}
 @keyframes puls{from{transform:scale(.94)}50%{transform:scale(1.03)}to{transform:scale(.94)}}
@@ -103,7 +103,7 @@ header h1{flex:1;min-width:0;font-size:22px;font-weight:700;letter-spacing:-.02e
 
 select,input[type="text"],input[type="number"],input[type="search"],input[type="file"],textarea{width:100%;height:48px;border:1px solid var(--rand);
   border-radius:14px;background:#0F0F12;color:var(--text);padding:0 13px;font:inherit;font-size:16px;-webkit-appearance:none;appearance:none}
-select{background:#0F0F12 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23A8A8AE' stroke-width='3'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") right 12px center/16px no-repeat;padding-right:34px}
+select{background:#0F0F12 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23A8A8AE' stroke-width='3'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") right 9px center/15px no-repeat;padding:0 27px 0 11px;font-weight:500;letter-spacing:-.02em;text-overflow:ellipsis}
 input[type="file"]{padding:10px 13px;font-size:14px;color:var(--muted)}
 textarea{height:84px;padding:12px 13px;resize:vertical}
 input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
@@ -150,7 +150,8 @@ input[type="color"]{flex:none;width:52px;height:48px;padding:3px;border:2px soli
 .held .comp{font-size:17px;font-weight:800;color:var(--kop)}
 .held .ronde{font-weight:600}
 .duel{display:flex;align-items:center;justify-content:space-between;margin-top:12px}
-.duel .cl{width:104px;display:flex;flex-direction:column;align-items:center;gap:8px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
+.duel .cl{width:104px;display:flex;flex-direction:column;align-items:center;gap:8px;font-weight:700;line-height:1.2;overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto}
+.duel .cl>span{max-width:100%}
 .duel .stand{font-size:68px;line-height:1;font-weight:800;letter-spacing:-.04em;white-space:nowrap}
 .duel .pens{font-weight:700;margin-top:4px;height:20px}
 .duel .team-logo{width:76px!important;height:76px!important;font-size:24px!important}
@@ -174,21 +175,23 @@ input[type="color"]{flex:none;width:52px;height:48px;padding:3px;border:2px soli
 .lijnuitleg{display:flex;justify-content:center;gap:18px;font-size:13px;color:var(--muted);font-weight:600}
 
 .match-card{background:var(--card);border-radius:20px;overflow:hidden;content-visibility:auto;contain-intrinsic-size:auto 210px}
-.strook{height:40px;padding:0 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:700}
-.lab{background:rgba(10,10,12,.78);border-radius:8px;padding:2px 9px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:7px}
+.strook{min-height:40px;padding:6px 12px;flex-wrap:wrap;display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:700}
+.lab{max-width:100%;background:rgba(10,10,12,.78);border-radius:8px;padding:2px 9px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:7px}
 .lab:first-child{flex:none}
 .lab img{width:22px;height:22px;object-fit:contain}
 .mc-duel{padding:14px 12px 8px;display:flex;align-items:center;text-align:center}
-.mc-duel .cl{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:600;font-size:14px;overflow-wrap:anywhere}
+.mc-duel .cl{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:600;font-size:14px;overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto}
+.mc-duel .cl>span{max-width:100%}
 .mc-stand{flex:none;width:112px}
 .mc-stand b{display:block;font-size:38px;line-height:1.1;font-weight:800;letter-spacing:-.03em;white-space:nowrap}
 .mc-stand span{font-size:13px;font-weight:600}
 .W-k{color:var(--win)}.V-k{color:var(--loss)}
 .agg-result{margin:0 12px 10px;text-align:center;font-size:14px;font-weight:700;padding:8px;border-radius:12px;background:var(--card-2)}
 .agg-result.through{color:var(--win)}.agg-result.out{color:var(--loss)}.agg-result.tied{color:var(--warn)}
-.match-note{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;width:calc(100% - 24px);margin:0 12px 10px;
-  color:#D5D5DA;font-size:14px;text-align:left;overflow-wrap:anywhere;min-height:0}
-.match-note.show{-webkit-line-clamp:none}
+.match-note{display:block;min-height:44px;width:calc(100% - 24px);margin:0 12px;padding:6px 0;
+  color:#D5D5DA;font-size:14px;text-align:left;overflow-wrap:anywhere}
+.match-note span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.match-note.show span{-webkit-line-clamp:none}
 .mc-knoppen{display:flex;gap:8px;padding:0 12px 12px}
 .mc-knoppen .reageer{margin-right:auto;height:44px;padding:0 14px;border-radius:14px;background:var(--card-2);display:flex;align-items:center;gap:7px;font-weight:600;font-size:14px}
 .reageer b{background:#F4F4F6;color:#0A0A0C;border-radius:9px;padding:1px 7px;font-size:12px}
@@ -232,7 +235,6 @@ input[type="number"].cijfer.klein{width:54px;height:44px;font-size:26px}
 .bord-kop{display:flex;align-items:stretch;gap:8px;min-height:48px}
 .bord-kop p{flex:1;padding:5px 12px;border-radius:15px;background:rgba(10,10,12,.8);font-weight:600;font-size:14px;display:flex;align-items:center}
 .bord-kop button{flex:none;padding:0 14px;border-radius:15px;background:rgba(10,10,12,.8);font-weight:600}
-.bord{position:relative;display:flex;flex-direction:column;gap:12px;min-width:0}
 .pitch{position:relative;width:100%;max-width:430px;margin:0 auto;aspect-ratio:358/560;border-radius:20px;background:repeating-linear-gradient(#174534 0 64px,#143D2E 64px 128px)}
 .pitch>svg{position:absolute;inset:0;width:100%;height:100%}
 .krijt{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:69}
@@ -260,7 +262,7 @@ input[type="number"].cijfer.klein{width:54px;height:44px;font-size:26px}
 .bank .zoek{margin:10px 0 12px}
 .bank .zoek input{background:#0F0F12}
 .bankrij{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);justify-content:start;gap:6px 8px;margin:0 -16px;padding:4px 16px}
-.bankrij .no-data{grid-column:auto;padding:10px 0;text-align:left}
+.bankrij .no-data{grid-column:auto;white-space:nowrap;padding:10px 0;text-align:left}
 .speler-acties{position:fixed;left:10px;right:10px;bottom:calc(98px + env(safe-area-inset-bottom) / 2);z-index:65;max-width:460px;margin:0 auto;display:none;
   background:#2A2A2E;border:1px solid #55555C;border-radius:22px;padding:8px 8px 8px 14px;box-shadow:0 12px 30px rgba(0,0,0,.6)}
 .speler-acties.show{display:block}
@@ -282,7 +284,7 @@ input[type="number"].cijfer.klein{width:54px;height:44px;font-size:26px}
 /* ---- lijstjes ---- */
 .lijn-rij{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line)}
 .lijn-rij>.groei{flex:1;min-width:0}
-.lijn-rij .waarde{font-weight:700;text-align:right}
+.lijn-rij .waarde{font-weight:700;text-align:right;max-width:66%}
 .groot{font-size:28px;font-weight:800}
 .stats-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .stats-grid.drie{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -485,7 +487,7 @@ input[type="number"].cijfer.klein{width:54px;height:44px;font-size:26px}
   <div id="main-app" style="display:none">
     <nav class="zij" id="zij" aria-label="Menu"></nav>
     <main class="app">
-    <div class="wereld" id="wereld" aria-hidden="true"></div>
+    <div class="wereld" id="wereld" aria-hidden="true"><div id="w-achter"></div><div class="w-club" id="w-club"></div></div>
     <div class="binnen">
     <header>
       <button class="kopknop" id="terug" aria-label="Terug" onclick="switchTab(currentTab==='nieuw'?'matches':'meer')"><i class="fa-solid fa-chevron-left"></i></button>
@@ -593,17 +595,17 @@ input[type="number"].cijfer.klein{width:54px;height:44px;font-size:26px}
 
     <!-- Opstelling -->
     <div class="panel" id="panel-squad">
-      <div class="naast opstel">
-        <div class="bord" id="bord">
+      <div class="naast opstel" id="bord">
+        <div class="stapel">
+          <div class="bord-kop edit-only"><p id="bord-bericht" aria-live="polite"></p><button id="bord-terug" hidden onclick="zetTerug()">Terugzetten</button></div>
           <div class="pitch" id="pitch"></div>
+        </div>
+        <div class="stapel">
           <section class="bank" id="bank" aria-label="Bank">
             <h3>Bank</h3>
             <label class="zoek"><i class="fa-solid fa-magnifying-glass"></i><input type="search" id="filter-bench" placeholder="Zoek op de bank" aria-label="Zoek op de bank" oninput="renderFormation()"></label>
             <div class="bankrij glij" id="bench-list"></div>
           </section>
-        </div>
-        <div class="stapel" id="opstel-zij">
-          <div class="bord-kop edit-only"><p id="bord-bericht" aria-live="polite"></p><button id="bord-terug" hidden onclick="zetTerug()">Terugzetten</button></div>
           <div class="stapel edit-only"><div class="kopje">Formatie</div>
           <select id="formation-select" hidden onchange="changeFormation(this.value)"><option>4-3-3</option><option>4-4-2</option><option>4-2-3-1</option><option>3-5-2</option><option>4-1-4-1</option><option>5-3-2</option><option>3-4-3</option><option>4-4-1-1</option><option>4-3-1-2</option><option>4-2-2-2</option><option>5-4-1</option><option>4-5-1</option><option>3-4-2-1</option><option>4-1-2-1-2</option><option>4-2-1-3</option><option>4-2-3-1 wide</option></select>
       <div class="chips" role="group" aria-label="Formatie" data-voor="formation-select"></div></div>
@@ -903,7 +905,7 @@ const LEAGUES = {
   de: { name:'Duitsland',comps:['Bundesliga','2. Bundesliga','DFB-Pokal','DFL-Supercup','Promotie play-offs','Degradatie play-offs','Europa League','Conference League','Champions League','Vriendschappelijk'],trophies:[{id:'league',label:'Competitie',type:'pos',max:18},{id:'cup',label:'DFB-Pokal',type:'round'},{id:'super',label:'DFL-Supercup',type:'final'},{id:'europa',label:'Europa League',type:'round'},{id:'conference',label:'Conference League',type:'round'},{id:'cl',label:'Champions League',type:'round'}]},
   fr: { name:'Frankrijk',comps:['Ligue 1','Ligue 2','Coupe de France','Trophee des Champions','Promotie play-offs','Degradatie play-offs','Europa League','Conference League','Champions League','Vriendschappelijk'],trophies:[{id:'league',label:'Competitie',type:'pos',max:20},{id:'cup',label:'Coupe de France',type:'round'},{id:'super',label:'Trophee des Champions',type:'final'},{id:'europa',label:'Europa League',type:'round'},{id:'conference',label:'Conference League',type:'round'},{id:'cl',label:'Champions League',type:'round'}]},
   es: { name:'Spanje',comps:['La Liga','Segunda Division','Copa del Rey','Supercopa','Promotie play-offs','Degradatie play-offs','Europa League','Conference League','Champions League','Vriendschappelijk'],trophies:[{id:'league',label:'Competitie',type:'pos',max:20},{id:'cup',label:'Copa del Rey',type:'round'},{id:'super',label:'Supercopa',type:'final'},{id:'europa',label:'Europa League',type:'round'},{id:'conference',label:'Conference League',type:'round'},{id:'cl',label:'Champions League',type:'round'}]},
-  it: { name:'Italie',comps:['Serie A','Serie B','Coppa Italia','Supercoppa','Promotie play-offs','Degradatie play-offs','Europa League','Conference League','Champions League','Vriendschappelijk'],trophies:[{id:'league',label:'Competitie',type:'pos',max:20},{id:'cup',label:'Coppa Italia',type:'round'},{id:'super',label:'Supercoppa',type:'final'},{id:'europa',label:'Europa League',type:'round'},{id:'conference',label:'Conference League',type:'round'},{id:'cl',label:'Champions League',type:'round'}]}
+  it: { name:'Italië',comps:['Serie A','Serie B','Coppa Italia','Supercoppa','Promotie play-offs','Degradatie play-offs','Europa League','Conference League','Champions League','Vriendschappelijk'],trophies:[{id:'league',label:'Competitie',type:'pos',max:20},{id:'cup',label:'Coppa Italia',type:'round'},{id:'super',label:'Supercoppa',type:'final'},{id:'europa',label:'Europa League',type:'round'},{id:'conference',label:'Conference League',type:'round'},{id:'cl',label:'Champions League',type:'round'}]}
 };
 const ROUND_OPTIONS = ['Winnaar','Finalist','Halve finale','Kwartfinale','Achtste finale','Zestiende finale','Groepsfase','Niet deelgenomen'];
 const FINAL_OPTIONS = ['Winnaar','Verliezer','Niet deelgenomen'];
@@ -1680,10 +1682,11 @@ function huidigeComp(){
 function applyTheme(){
   const w=thema(huidigeComp()),s=document.documentElement.style;
   s.setProperty('--accent',w.a);s.setProperty('--op-accent',w.ink);s.setProperty('--tekst',w.tekst);s.setProperty('--kop',w.kop);
-  const el=document.getElementById('wereld'),club=career&&data.teams.find(t=>t.name===career.team&&t.logo);
-  el.classList.toggle('hoog',currentTab==='matches');
-  zetHtml(el,`<div class="w-laag" style="background:${w.grond}">${w.soort==='sterren'?sterrenLagen(w.a):w.soort==='slingers'?slingerLagen(w.a):`<div class="${w.soort==='ringen'?'w-ring':'w-schuif'}" style="background:${w.patroon}"></div>`}</div>`+
-    (club?`<div class="w-club">${teamLogo(club.name,300)}</div>`:''));
+  const club=career&&data.teams.find(t=>t.name===career.team&&t.logo);
+  document.getElementById('wereld').classList.toggle('hoog',currentTab==='matches');
+  // Apart van het clublogo, anders begint de achtergrond opnieuw als dat logo wisselt.
+  zetHtml(document.getElementById('w-achter'),`<div class="w-laag" style="background:${w.grond}">${w.soort==='sterren'?sterrenLagen(w.a):w.soort==='slingers'?slingerLagen(w.a):`<div class="${w.soort==='ringen'?'w-ring':'w-schuif'}" style="background:${w.patroon}"></div>`}</div>`);
+  zetHtml(document.getElementById('w-club'),club?teamLogo(club.name,300):'');
 }
 function switchCareer(id){data.activeCareerId=id;career=data.careers.find(c=>c.id===id)||null;save();applyTheme();renderCareerBar();refreshAll();}
 function deleteCareer(id){if(isViewingFriend)return;if(!confirm('Career mode verwijderen?'))return;data.careers=data.careers.filter(c=>c.id!==id);if(data.activeCareerId===id){data.activeCareerId=data.careers[0]?.id||null;career=data.careers[0]||null;}save();applyTheme();renderCareerBar();refreshAll();}
@@ -1877,8 +1880,8 @@ const penTekst=m=>m.penalties?`n.p. ${m.penalties.home}-${m.penalties.away}`:'';
 
 function tekenHeld(kant){
   const {lijst,i}=lijnNu(),m=lijst[i],el=document.getElementById('held');
-  if(!m)return zetHtml(el,career?'<div><div class="comp">Nog geen wedstrijden</div><div class="ronde">Voeg je eerste wedstrijd toe.</div></div>':`<div><div class="comp">Welkom</div><div class="ronde">${isViewingFriend?'Deze speler heeft nog geen career mode.':'Maak eerst een career mode aan met de plus.'}</div></div>`);
-  const cl=n=>`<div class="cl">${teamLogo(n,76)}${esc(n)}</div>`;
+  if(!m)return zetHtml(el,career?'<div><div class="comp">Nog geen wedstrijden</div><div class="ronde">Voeg je eerste wedstrijd toe.</div></div>':`<div><div class="comp">Welkom</div><div class="ronde">${data.careers.length?'Kies hierboven een career mode.':isViewingFriend?'Deze speler heeft nog geen career mode.':'Maak eerst een career mode aan met de plus.'}</div></div>`);
+  const cl=n=>`<div class="cl">${teamLogo(n,76)}<span>${esc(n)}</span></div>`;
   zetHtml(el,`<div${kant?` style="animation:van${kant} .38s cubic-bezier(.2,.9,.3,1.2)"`:''}><div class="comp">${esc(m.comp)}</div><div class="ronde">${esc(rondeNaam(m))}</div>
     <div class="duel">${cl(m.home)}<div><div class="stand">${m.homeScore}-${m.awayScore}</div><div class="pens">${penTekst(m)}</div></div>${cl(m.away)}</div></div>`);
 }
@@ -1978,7 +1981,7 @@ function buildMatchCard(m,allMatches){
     <div class="strook" style="background:${thema(m.comp).kaart}"><span class="lab">${logo?`<img src="${esc(logo)}" alt="">`:''}${esc(m.comp)}</span><span class="lab">${esc(rondeNaam(m))}, ${esc(m.season)}</span></div>
     <div class="mc-duel">${cl(m.home)}<div class="mc-stand"><b class="${u}-k">${m.homeScore}-${m.awayScore}</b><span>${penTekst(m)}</span></div>${cl(m.away)}</div>
     ${aggHtml}
-    ${m.note?`<button class="match-note" onclick="this.classList.toggle('show')">${esc(m.note)}</button>`:''}
+    ${m.note?`<button class="match-note" onclick="this.classList.toggle('show')"><span>${esc(m.note)}</span></button>`:''}
     ${buildReactionsHtml(m.id)}
     <div class="mc-knoppen">
       <button class="reageer" onclick="openReacties(${m.id})"><i class="fa-regular fa-comment"></i>Reageren${(reactionsByMatch[m.id]||[]).length?`<b>${reactionsByMatch[m.id].length}</b>`:''}</button>
@@ -2876,7 +2879,7 @@ function renderCompKleuren(){
   zetHtml(el,compLijst().map(c=>{
     const w=thema(c),n=jsAttr(c),eigen=!!(data.compKleuren&&data.compKleuren[c]);
     return`<article class="comp-row"><div class="wereldje" style="background:${w.kaart}"></div>
-      <div class="comp-info"><div><b>${esc(c)}</b>${c===nu?'Nu actief, ':''}${eigen?'eigen kleur':'standaardkleur'}</div>${isViewingFriend?'':`${eigen?`<button class="btn btn-outline btn-sm" onclick="herstelCompKleur('${n}')">Standaard</button>`:''}
+      <div class="comp-info"><div><b>${esc(c)}</b>${eigen?'Eigen kleur':'Standaardkleur'}${c===nu?', nu actief':''}</div>${isViewingFriend?'':`${eigen?`<button class="ico" aria-label="Terug naar de standaardkleur" title="Terug naar de standaardkleur" onclick="herstelCompKleur('${n}')"><i class="fa-solid fa-rotate-left"></i></button>`:''}
       <input type="color" value="${w.a}" aria-label="Kleur van ${esc(c)}" oninput="voorbeeldKleur(this,'${n}')" onchange="zetCompKleur('${n}',this.value)">`}</div></article>`;
   }).join(''));
 }
