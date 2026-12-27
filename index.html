@@ -1126,6 +1126,7 @@ async function doLogout() {
   if (unsubscribeReactions) { unsubscribeReactions(); unsubscribeReactions = null; }
   verlaatVriend();
   dataLoaded = false;
+  localStorage.removeItem(wachtSleutel(currentUserId));
   currentUserId = null;
   localStorage.removeItem('fc26_username');
   document.getElementById('login-screen').style.display = '';
@@ -1216,6 +1217,7 @@ async function loadUserData(uid, name) {
     if (currentUserId !== uid) return;
     if (doc.exists) {
       zetEigenData(doc.data());
+      haalWachtendeOp(uid);
     } else {
       zetEigenData({ teams: defaultTeams, careers: [], activeCareerId: null });
       await saveToFirebase();
@@ -1233,7 +1235,6 @@ async function loadUserData(uid, name) {
   career = data.careers.find(c => c.id === data.activeCareerId) || null;
   applyTheme();
   initApp();
-  bereidLogosVoor();
   startRealtimeSync(uid);
   viewingUid = uid;
   startReactionsSync(uid);
@@ -1426,6 +1427,7 @@ async function saveToFirebase() {
       applyTheme();refreshAll();renderTeams();
     }
     if (version > syncedVersion) syncedVersion = version;
+    if (localVersion <= syncedVersion) localStorage.removeItem(wachtSleutel(uid));
     saveErrorShown = false;
     setSyncStatus(localVersion > syncedVersion ? 'Opslaan...' : 'Gesynchroniseerd (live)');
   } catch(e) {
@@ -1465,6 +1467,27 @@ async function flushSave() {
   while (saveInFlight) await new Promise(r => setTimeout(r, 100));
   if (localVersion > syncedVersion) await saveToFirebase();
   return localVersion <= syncedVersion;
+}
+
+// App weg of dicht met iets dat nog niet online staat: bewaar het ook op dit apparaat.
+// Bij de volgende keer openen wordt het alsnog samengevoegd en opgeslagen.
+function wachtSleutel(uid) { return 'fc26_onopgeslagen_' + uid; }
+function bijVerlaten() {
+  if (!dataLoaded || isViewingFriend || localVersion <= syncedVersion) return;
+  try { localStorage.setItem(wachtSleutel(currentUserId), JSON.stringify({ basis: baseData, data })); }
+  catch(e) { console.warn('Noodkopie past niet in de browseropslag.'); }
+  flushSave();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') bijVerlaten(); });
+window.addEventListener('pagehide', bijVerlaten);
+
+function haalWachtendeOp(uid) {
+  try {
+    const w = JSON.parse(localStorage.getItem(wachtSleutel(uid)));
+    if (!w || !w.data) return;
+    data = samenvoegen(w.basis, w.data, kloon(data));
+    save();
+  } catch(e) { console.error('Noodkopie lezen mislukt:', e); }
 }
 
 function setSyncStatus(msg) {
@@ -1581,7 +1604,7 @@ function getInitials(n){return n.split(' ').filter(w=>w.length>1&&w[0]===w[0].to
    buitenkant weggevuld en het logo bijgesneden. Zwart binnen het wapen blijft,
    omdat er alleen vanaf de rand gevuld wordt. Alleen voor het tonen; de
    opgeslagen gegevens blijven ongewijzigd. */
-const logoUitgeknipt={};
+const logoUitgeknipt=new Map(); // op afbeelding, niet op clubnaam: een vriend kan een ander logo hebben
 function knipLogoRand(src,cb){
   const img=new Image();
   img.onload=function(){
@@ -1626,18 +1649,19 @@ function knipLogoRand(src,cb){
   img.src=src;
 }
 function bereidLogosVoor(){
-  const lijst=(data.teams||[]).filter(t=>t.logo&&String(t.logo).indexOf('data:image')===0&&!(t.name in logoUitgeknipt));
+  const lijst=(data.teams||[]).filter(t=>t.logo&&String(t.logo).indexOf('data:image')===0&&!logoUitgeknipt.has(t.logo));
   if(!lijst.length)return;
   let klaar=0;
   lijst.forEach(t=>{
-    logoUitgeknipt[t.name]=null;
-    knipLogoRand(t.logo,function(r){
-      if(r)logoUitgeknipt[t.name]=r;
+    const src=t.logo;
+    logoUitgeknipt.set(src,null);
+    knipLogoRand(src,function(r){
+      if(r)logoUitgeknipt.set(src,r);
       if(++klaar===lijst.length){renderMatches();renderFavorites();renderTeams();renderCareerBar();renderFormation();}
     });
   });
 }
-function logoVan(team){return (team&&logoUitgeknipt[team.name])||(team&&team.logo)||'';}
+function logoVan(team){return (team&&logoUitgeknipt.get(team.logo))||(team&&team.logo)||'';}
 
 function teamLogo(name,size){const s=size||32;const team=data.teams.find(t=>t.name===name);if(!team)return`<div class="team-logo" style="width:${s}px;height:${s}px">${esc((name||'?').slice(0,2))}</div>`;if(team.logo)return`<div class="team-logo" style="width:${s}px;height:${s}px"><img src="${esc(logoVan(team))}" alt="${esc(name)}"></div>`;return`<div class="team-logo" style="width:${s}px;height:${s}px;background:${team.color};color:#fff;font-size:${Math.round(s/3)}px">${esc(getInitials(name))}</div>`;}
 function teamLogoSm(name){const team=data.teams.find(t=>t.name===name);if(!team)return`<div class="team-logo-sm">${esc((name||'').slice(0,2))}</div>`;if(team.logo)return`<div class="team-logo-sm"><img src="${esc(logoVan(team))}"></div>`;return`<div class="team-logo-sm" style="background:${team.color};color:#fff">${esc(getInitials(name))}</div>`;}
@@ -1677,10 +1701,14 @@ function thema(c){
   if(eigen)return{a:eigen,t:hexNaarRgba(eigen,.24)};
   return THEMAS[c]||{a:'#6C63FF',t:'rgba(108,99,255,.20)'};
 }
+const GEEN_COMPETITIE=['Johan Cruijff Schaal','Community Shield','DFL-Supercup','Supercopa','Supercoppa','Trophee des Champions','Vriendschappelijk'];
 function hoofdCompetitie(){
   if(!career)return '';
+  // Alleen het nieuwste seizoen waarin je competitie speelde: na promotie telt de nieuwe competitie.
+  const comp=(career.matches||[]).filter(m=>m.comp&&getCompType(m.comp)==='league'&&!GEEN_COMPETITIE.includes(m.comp));
+  const seizoen=[...(career.seasons||[])].reverse().find(s=>comp.some(m=>m.season===s));
   const tel={};
-  (career.matches||[]).forEach(m=>{if(getCompType(m.comp)==='league')tel[m.comp]=(tel[m.comp]||0)+1;});
+  comp.filter(m=>m.season===seizoen).forEach(m=>{tel[m.comp]=(tel[m.comp]||0)+1;});
   const top=Object.keys(tel).sort((a,b)=>tel[b]-tel[a])[0];
   return top||((LEAGUES[career.country]||LEAGUES.nl).comps[0]);
 }
@@ -1696,8 +1724,8 @@ function populateCareerModal(){const el=document.getElementById('cm-team');const
 function saveCareer(){const name=document.getElementById('cm-name').value.trim();const team=document.getElementById('cm-team').value;const country=document.getElementById('cm-country').value;if(!name)return alert('Vul een naam in');const c={id:'c'+Date.now(),name,team,country,seasons:['25/26'],matches:[],standings:{},players:[],formation:'4-3-3',ratings:{}};data.careers.push(c);data.activeCareerId=c.id;career=c;save();closeModal('career-modal');document.getElementById('cm-name').value='';applyTheme();renderCareerBar();refreshAll();}
 
 function populateSeasons(){if(!career)return;['match-season','filter-season','standing-season','view-standing-season','stats-season','tegen-season','prog-season','tf-season','tf-filter-season'].forEach(id=>{const el=document.getElementById(id);if(!el)return;const val=el.value;const isFilter=id.startsWith('filter')||id.startsWith('view')||id.startsWith('stats')||id.startsWith('tegen')||id==='tf-filter-season';el.innerHTML=isFilter?'<option value="">Alle seizoenen</option>':'';career.seasons.forEach(s=>el.innerHTML+=`<option>${s}</option>`);if(val&&career.seasons.includes(val)){el.value=val;}else if(!isFilter&&career.seasons.length){el.value=career.seasons[career.seasons.length-1];}});}
-function populateComps(){const league=getLeague();['match-comp','filter-comp','stats-comp','tegen-comp'].forEach(id=>{const el=document.getElementById(id);if(!el)return;const val=el.value;const isFilter=id.startsWith('filter')||id.startsWith('stats')||id.startsWith('tegen');el.innerHTML=isFilter?'<option value="">Alle competities</option>':'';((league||{}).comps||[]).forEach(c=>el.innerHTML+=`<option>${c}</option>`);if(val)el.value=val;});}
-function populateTeamSelects(){['match-home','match-away'].forEach(id=>{const el=document.getElementById(id);if(!el)return;const val=el.value;if(!val||!data.teams.some(t=>t.name===val)){el.value=career?career.team:(data.teams[0]?data.teams[0].name:'');}updateTeamPickBtn(id);});}
+function populateComps(){const league=getLeague();['match-comp','filter-comp','stats-comp','tegen-comp'].forEach(id=>{const el=document.getElementById(id);if(!el)return;const val=el.value;const isFilter=id.startsWith('filter')||id.startsWith('stats')||id.startsWith('tegen');el.innerHTML=isFilter?'<option value="">Alle competities</option>':'';((league||{}).comps||[]).forEach(c=>el.innerHTML+=`<option>${c}</option>`);if(val&&[...el.options].some(o=>o.value===val))el.value=val;});updateMatchFields();}
+function populateTeamSelects(){['match-home','match-away'].forEach(id=>{const el=document.getElementById(id);if(!el)return;const cid=career?career.id:'';const val=el.dataset.career===cid?el.value:'';el.dataset.career=cid;if(!val||!data.teams.some(t=>t.name===val)){el.value=career?career.team:(data.teams[0]?data.teams[0].name:'');}updateTeamPickBtn(id);});}
 
 function updateTeamPickBtn(id){
   const btn=document.getElementById('btn-'+id);
@@ -1794,7 +1822,7 @@ function addMatch(){if(!career||isViewingFriend)return;
   document.getElementById('match-has-pens').checked=false;
   document.getElementById('match-pens-row').style.display='none';
   document.getElementById('match-note').value='';renderMatches();}
-function deleteMatch(id){if(!career||isViewingFriend)return;career.matches=career.matches.filter(m=>m.id!==id);save();renderMatches();}
+function deleteMatch(id){if(!career||isViewingFriend)return;const m=career.matches.find(x=>x.id===id);if(!m||!confirm(`${m.home} - ${m.away} (${m.homeScore}-${m.awayScore}) verwijderen?`))return;career.matches=career.matches.filter(x=>x.id!==id);save();applyTheme();renderMatches();renderFavorites();}
 function toggleNote(cardEl){const note=cardEl.querySelector('.match-note');if(note)note.classList.toggle('show');}
 
 function editMatch(id){
@@ -1857,7 +1885,7 @@ function saveEditMatch(id,type){
   m.note=document.getElementById('edit-note').value.trim();
   if(type==='league'){m.day=parseInt(document.getElementById('edit-day').value)||1;m.round='';}
   else{m.round=document.getElementById('edit-round').value;m.day=0;}
-  save();closeModal('edit-match-modal');renderMatches();renderFavorites();
+  save();closeModal('edit-match-modal');applyTheme();renderMatches();renderFavorites();
   if(document.getElementById('review-season')&&document.getElementById('review-season').value)renderSeasonReview();
 }
 
@@ -2398,7 +2426,8 @@ function reencodeDataUrl(src,maxDim,quality){
       const c=document.createElement('canvas');c.width=w;c.height=h;
       try{
         c.getContext('2d').drawImage(img,0,0,w,h);
-        const out=c.toDataURL('image/jpeg',quality);
+        // JPEG kent geen doorzichtigheid (wordt zwart), dus alleen JPEG blijft JPEG.
+        const out=c.toDataURL(src.indexOf('data:image/jpeg')===0?'image/jpeg':'image/webp',quality);
         resolve(out&&out.length<src.length?out:null);
       }catch(e){resolve(null);}
     };
@@ -2447,7 +2476,7 @@ async function askOptimizeImages(){
   if(!confirm('Je gegevens zijn nu '+kb+' KB (limiet ongeveer 1024 KB).\n\nWil je alle clublogo\'s en spelersfoto\'s automatisch kleiner maken?\n\nJe verliest geen teams, spelers, wedstrijden of statistieken - alleen de foto\'s worden iets minder scherp.'))return;
   await optimizeAndSave();
 }
-function savePlayer(){if(!career||isViewingFriend)return;const name=document.getElementById('pl-name').value.trim();if(!name)return alert('Vul een naam in');const position=document.getElementById('pl-position').value;const rating=parseInt(document.getElementById('pl-rating').value)||70;const starter=document.getElementById('pl-starter').value==='1';const file=document.getElementById('pl-photo').files[0];function finish(photo){const p={id:'p'+Date.now(),name,position,rating,starter,photo:photo||''};career.players.push(p);if(!career.ratings)career.ratings={};if(!career.ratings[p.id])career.ratings[p.id]=[];if(career.seasons.length)career.ratings[p.id].push({season:career.seasons[0],rating});save();closeModal('player-modal');const bq=document.getElementById('filter-bench');if(bq)bq.value='';renderFormation();populatePlayers();}if(file)resizeImg(file,finish);else finish('');}
+function savePlayer(){if(!career||isViewingFriend)return;const name=document.getElementById('pl-name').value.trim();if(!name)return alert('Vul een naam in');const position=document.getElementById('pl-position').value;const rating=parseInt(document.getElementById('pl-rating').value)||70;const starter=document.getElementById('pl-starter').value==='1';const file=document.getElementById('pl-photo').files[0];function finish(photo){const p={id:'p'+Date.now(),name,position,rating,starter,photo:photo||''};career.players.push(p);if(!career.ratings)career.ratings={};if(!career.ratings[p.id])career.ratings[p.id]=[];if(career.seasons.length)career.ratings[p.id].push({season:career.seasons[career.seasons.length-1],rating});save();closeModal('player-modal');const bq=document.getElementById('filter-bench');if(bq)bq.value='';renderFormation();populatePlayers();}if(file)resizeImg(file,finish);else finish('');}
 function deletePlayer(id){if(!career||isViewingFriend||!confirm('Speler verwijderen?'))return;career.players=career.players.filter(p=>p.id!==id);if(career.ratings)delete career.ratings[id];save();renderFormation();populatePlayers();}
 function changePlayerPhoto(id){if(isViewingFriend)return;const input=document.createElement('input');input.type='file';input.accept='image/*';input.onchange=function(e){const file=e.target.files[0];if(!file)return;resizeImg(file,function(d){const p=career.players.find(x=>x.id===id);if(p){p.photo=d;save();renderFormation();}});};input.click();}
 
@@ -2571,7 +2600,7 @@ function saveManager(){
 function toggleStarter(id){if(!career||isViewingFriend)return;const p=career.players.find(x=>x.id===id);if(p){p.starter=!p.starter;p.spotIndex=-1;openMenuId=null;save();renderFormation();}}
 function changeFormation(val){if(career&&!isViewingFriend){career.formation=val;save();renderFormation();}}
 
-function addRating(){if(!career||isViewingFriend)return;const pid=document.getElementById('prog-player').value;const season=document.getElementById('prog-season').value;const rating=parseInt(document.getElementById('prog-rating').value);if(!pid||!season||!rating)return alert('Vul alles in');if(!career.ratings)career.ratings={};if(!career.ratings[pid])career.ratings[pid]=[];const existing=career.ratings[pid].find(r=>r.season===season);if(existing)existing.rating=rating;else career.ratings[pid].push({season,rating});const player=career.players.find(p=>p.id===pid);if(player)player.rating=rating;save();renderChart();renderRatingsOverview();renderFormation();}
+function addRating(){if(!career||isViewingFriend)return;const pid=document.getElementById('prog-player').value;const season=document.getElementById('prog-season').value;const rating=parseInt(document.getElementById('prog-rating').value);if(!pid||!season||!rating)return alert('Vul alles in');if(!career.ratings)career.ratings={};if(!career.ratings[pid])career.ratings[pid]=[];const existing=career.ratings[pid].find(r=>r.season===season);if(existing)existing.rating=rating;else career.ratings[pid].push({season,rating});const player=career.players.find(p=>p.id===pid);if(player)player.rating=career.ratings[pid].reduce((a,b)=>career.seasons.indexOf(b.season)>=career.seasons.indexOf(a.season)?b:a).rating;save();renderChart();renderRatingsOverview();renderFormation();}
 let chartInstance=null;
 function renderChart(){const pid=document.getElementById('chart-player').value;const ctx=document.getElementById('prog-chart').getContext('2d');if(chartInstance){chartInstance.destroy();chartInstance=null;}if(!career||!pid||!career.ratings||!career.ratings[pid]||!career.ratings[pid].length)return;const ratings=career.ratings[pid].sort((a,b)=>career.seasons.indexOf(a.season)-career.seasons.indexOf(b.season));chartInstance=new Chart(ctx,{type:'line',data:{labels:ratings.map(r=>r.season),datasets:[{label:'Rating',data:ratings.map(r=>r.rating),borderColor:'#00d4aa',backgroundColor:'rgba(0,212,170,0.1)',fill:true,tension:0.3,pointBackgroundColor:'#00d4aa',pointRadius:6,pointHoverRadius:8}]},options:{responsive:true,maintainAspectRatio:false,scales:{y:{min:Math.max(1,Math.min(...ratings.map(r=>r.rating))-5),max:Math.min(99,Math.max(...ratings.map(r=>r.rating))+5),grid:{color:'#1e2a3a'},ticks:{color:'#888'}},x:{grid:{color:'#1e2a3a'},ticks:{color:'#888'}}},plugins:{legend:{display:false}}}});}
 function renderRatingsOverview(){const el=document.getElementById('ratings-overview');if(!career||!career.players.length){el.innerHTML='<div class="no-data">Voeg spelers toe via de Opstelling tab</div>';return;}el.innerHTML=career.players.sort((a,b)=>b.rating-a.rating).map(p=>{const rats=career.ratings&&career.ratings[p.id]?career.ratings[p.id]:[];const sorted=rats.sort((a,b)=>career.seasons.indexOf(a.season)-career.seasons.indexOf(b.season));const trend=sorted.length>=2?(sorted[sorted.length-1].rating>sorted[sorted.length-2].rating?'<i class="fa-solid fa-arrow-up" style="color:#4CAF50"></i>':sorted[sorted.length-1].rating<sorted[sorted.length-2].rating?'<i class="fa-solid fa-arrow-down" style="color:#f44336"></i>':'<i class="fa-solid fa-minus" style="color:#FF9800"></i>'):'';return`<div class="player-card" style="margin-bottom:6px"><div class="p-photo">${p.photo?`<img src="${p.photo}">`:esc(getInitials(p.name))}</div><div class="p-info"><div class="p-name">${esc(p.name)} <span style="color:#888;font-size:12px">${p.position}</span></div><div class="p-ratings">${sorted.map(r=>`${esc(r.season)}: ${r.rating}`).join(' → ')} ${trend}</div></div></div>`;}).join('');}
@@ -2581,7 +2610,7 @@ document.getElementById('team-logo-file').addEventListener('change',function(e){
 function addTeam(){if(isViewingFriend)return;const name=document.getElementById('team-name').value.trim();if(!name)return alert('Vul een teamnaam in');if(data.teams.find(t=>t.name===name))return alert('Team bestaat al');data.teams.push({name,logo:pendingLogoBase64||document.getElementById('team-logo').value.trim(),color:document.getElementById('team-color').value});save();document.getElementById('team-name').value='';document.getElementById('team-logo').value='';document.getElementById('team-logo-file').value='';document.getElementById('logo-preview-row').style.display='none';pendingLogoBase64='';const q=document.getElementById('filter-team-manage');if(q)q.value='';populateTeamSelects();renderTeams();}
 function deleteTeam(name){if(isViewingFriend||!confirm(`${name} verwijderen?`))return;data.teams=data.teams.filter(t=>t.name!==name);save();populateTeamSelects();renderTeams();}
 function changeTeamLogo(name){if(isViewingFriend)return;const input=document.createElement('input');input.type='file';input.accept='image/*';input.onchange=function(e){const file=e.target.files[0];if(!file)return;resizeImg(file,function(d){const t=data.teams.find(x=>x.name===name);if(t){t.logo=d;save();renderTeams();renderCareerBar();}});};input.click();}
-function renderTeams(){const el=document.getElementById('teams-list');const q=(document.getElementById('filter-team-manage')?.value||'').trim().toLowerCase();let sorted=[...data.teams].sort((a,b)=>a.name.localeCompare(b.name));if(q)sorted=sorted.filter(t=>t.name.toLowerCase().includes(q));if(!sorted.length){el.innerHTML=`<div class="no-data" style="grid-column:1/-1">${data.teams.length?'Geen teams gevonden':'Nog geen teams'}</div>`;return;}el.innerHTML=sorted.map(t=>`<div style="background:#111827;border-radius:10px;padding:12px 16px;border:1px solid #1e2a3a;display:flex;align-items:center;gap:10px;justify-content:space-between"><div style="display:flex;align-items:center;gap:10px;cursor:pointer" onclick="changeTeamLogo('${jsAttr(t.name)}')"> ${teamLogo(t.name)} <span style="font-size:14px;font-weight:500">${esc(t.name)}</span>${isViewingFriend?'':`<i class="fa-solid fa-camera" style="font-size:11px;color:#555"></i>`}</div>${isViewingFriend?'':`<button class="btn btn-danger btn-sm" onclick="deleteTeam('${jsAttr(t.name)}')"><i class="fa-solid fa-trash"></i></button>`}</div>`).join('');}
+function renderTeams(){bereidLogosVoor();const el=document.getElementById('teams-list');const q=(document.getElementById('filter-team-manage')?.value||'').trim().toLowerCase();let sorted=[...data.teams].sort((a,b)=>a.name.localeCompare(b.name));if(q)sorted=sorted.filter(t=>t.name.toLowerCase().includes(q));if(!sorted.length){el.innerHTML=`<div class="no-data" style="grid-column:1/-1">${data.teams.length?'Geen teams gevonden':'Nog geen teams'}</div>`;return;}el.innerHTML=sorted.map(t=>`<div style="background:#111827;border-radius:10px;padding:12px 16px;border:1px solid #1e2a3a;display:flex;align-items:center;gap:10px;justify-content:space-between"><div style="display:flex;align-items:center;gap:10px;cursor:pointer" onclick="changeTeamLogo('${jsAttr(t.name)}')"> ${teamLogo(t.name)} <span style="font-size:14px;font-weight:500">${esc(t.name)}</span>${isViewingFriend?'':`<i class="fa-solid fa-camera" style="font-size:11px;color:#555"></i>`}</div>${isViewingFriend?'':`<button class="btn btn-danger btn-sm" onclick="deleteTeam('${jsAttr(t.name)}')"><i class="fa-solid fa-trash"></i></button>`}</div>`).join('');}
 
 const TF_LABELS={'buy':'Gekocht','sell':'Verkocht','loan-in':'Gehuurd','loan-out':'Verhuurd','free':'Transfervrij'};
 const TF_ICONS={'buy':'fa-arrow-right-to-bracket','sell':'fa-arrow-right-from-bracket','loan-in':'fa-arrow-right-to-bracket','loan-out':'fa-arrow-right-from-bracket','free':'fa-handshake'};
@@ -2592,7 +2621,7 @@ function updateTransferForm(){const type=document.getElementById('tf-type').valu
 document.getElementById('tf-type').addEventListener('change',updateTransferForm);
 
 function addTransfer(){if(!career||isViewingFriend)return;if(!career.transfers)career.transfers=[];const type=document.getElementById('tf-type').value;const isOut=type==='sell'||type==='loan-out';let playerName,position,rating;if(isOut){const pid=document.getElementById('tf-player-select').value;const p=career.players.find(x=>x.id===pid);if(!p)return alert('Kies een speler');playerName=p.name;position=p.position;rating=p.rating;career.players=career.players.filter(x=>x.id!==pid);if(career.ratings)delete career.ratings[pid];}else{playerName=document.getElementById('tf-player').value.trim();if(!playerName)return alert('Vul een spelernaam in');position=document.getElementById('tf-position').value;rating=parseInt(document.getElementById('tf-rating').value)||70;const newPlayer={id:'p'+Date.now(),name:playerName,position,rating,starter:false,photo:''};career.players.push(newPlayer);if(!career.ratings)career.ratings={};career.ratings[newPlayer.id]=[{season:document.getElementById('tf-season').value,rating}];}career.transfers.unshift({id:Date.now(),type,player:playerName,position,rating,club:document.getElementById('tf-club').value.trim(),fee:document.getElementById('tf-fee').value.trim(),feeNum:parseFee(document.getElementById('tf-fee').value),season:document.getElementById('tf-season').value});save();document.getElementById('tf-player').value='';document.getElementById('tf-club').value='';document.getElementById('tf-fee').value='';document.getElementById('tf-rating').value='';renderTransfers();renderFormation();populatePlayers();updateTransferForm();}
-function deleteTransfer(id){if(!career||isViewingFriend)return;career.transfers=career.transfers.filter(t=>t.id!==id);save();renderTransfers();}
+function deleteTransfer(id){if(!career||isViewingFriend)return;const t=career.transfers.find(x=>x.id===id);if(!t||!confirm(`Transfer van ${t.player} verwijderen?`))return;career.transfers=career.transfers.filter(t=>t.id!==id);save();renderTransfers();}
 
 function editTransfer(id){
   if(!career||isViewingFriend)return;
