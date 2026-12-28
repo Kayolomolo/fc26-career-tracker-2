@@ -79,6 +79,7 @@ header h1{flex:1;min-width:0;font-size:22px;font-weight:700;letter-spacing:-.02e
 .ico{flex:none;width:44px;height:44px;border-radius:14px;background:var(--card-2);display:grid;place-items:center;font-size:16px}
 .klap{background:var(--card);border-radius:20px;overflow:hidden}
 .klap>summary{min-height:56px;padding:0 16px;display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;cursor:pointer;list-style:none}
+.klap>summary:focus-visible{outline-offset:-3px;border-radius:20px}
 .klap>summary::-webkit-details-marker{display:none}
 .klap>summary>i:first-child{color:var(--tekst);width:20px;text-align:center}
 .klap>summary::after{content:'\f078';font:900 14px "Font Awesome 6 Free";margin-left:auto;transition:transform .2s}
@@ -575,6 +576,8 @@ input[type="number"].cijfer.klein{width:54px;height:44px;font-size:26px}
         <summary><i class="fa-solid fa-plus"></i>Eindstand opslaan</summary>
         <div>
           <label class="veld">Seizoen<select id="standing-season" onchange="populateStandingInputs()"></select></label>
+          <p class="klein-uitleg" id="standing-uitleg" aria-live="polite"></p>
+          <button class="btn btn-outline" id="standing-opnieuw" hidden onclick="populateStandingInputs(true)">Opnieuw uitlezen uit wedstrijden</button>
           <div class="twee" id="standing-inputs"></div>
           <button class="btn btn-primary hoofd" onclick="saveStanding()">Opslaan</button>
         </div>
@@ -896,7 +899,7 @@ const LEAGUES = {
   es: { name:'Spanje',comps:['La Liga','Segunda Division','Copa del Rey','Supercopa','Promotie play-offs','Degradatie play-offs','Europa League','Conference League','Champions League','Vriendschappelijk'],trophies:[{id:'league',label:'Competitie',type:'pos',max:20},{id:'cup',label:'Copa del Rey',type:'round'},{id:'super',label:'Supercopa',type:'final'},{id:'europa',label:'Europa League',type:'round'},{id:'conference',label:'Conference League',type:'round'},{id:'cl',label:'Champions League',type:'round'}]},
   it: { name:'Italië',comps:['Serie A','Serie B','Coppa Italia','Supercoppa','Promotie play-offs','Degradatie play-offs','Europa League','Conference League','Champions League','Vriendschappelijk'],trophies:[{id:'league',label:'Competitie',type:'pos',max:20},{id:'cup',label:'Coppa Italia',type:'round'},{id:'super',label:'Supercoppa',type:'final'},{id:'europa',label:'Europa League',type:'round'},{id:'conference',label:'Conference League',type:'round'},{id:'cl',label:'Champions League',type:'round'}]}
 };
-const ROUND_OPTIONS = ['Winnaar','Finalist','Halve finale','Kwartfinale','Achtste finale','Zestiende finale','Groepsfase','Niet deelgenomen'];
+const ROUND_OPTIONS = ['Winnaar','Finalist','Halve finale','Kwartfinale','Achtste finale','Zestiende finale','Tussenronde','Groepsfase','Derde ronde','Tweede ronde','Eerste ronde','Niet deelgenomen'];
 const FINAL_OPTIONS = ['Winnaar','Verliezer','Niet deelgenomen'];
 const FORMATIONS = {
   '4-3-3':[{p:'GK',x:50,y:92},{p:'LB',x:15,y:75},{p:'CB',x:37,y:78},{p:'CB',x:63,y:78},{p:'RB',x:85,y:75},{p:'CM',x:30,y:55},{p:'CM',x:50,y:50},{p:'CM',x:70,y:55},{p:'LW',x:18,y:25},{p:'ST',x:50,y:18},{p:'RW',x:82,y:25}],
@@ -1718,9 +1721,31 @@ function pickTeam(name){
   updateTeamPickBtn(_teamPickerTarget);
   closeModal('team-picker');
 }
-function populateStandingInputs(){const league=getLeague();const el=document.getElementById('standing-inputs');const lijst=(t,o)=>`<label class="veld">${esc(t.label)}<select id="pos-${t.id}"><option value="">Kies</option>${o.map(x=>`<option>${x}</option>`).join('')}</select></label>`;el.innerHTML=league.trophies.map(t=>t.type==='pos'?`<label class="veld">${esc(t.label)}, positie<input type="number" id="pos-${t.id}" min="1" max="${t.max}" placeholder="1-${t.max}" inputmode="numeric"></label><label class="veld">Punten<input type="number" id="pts-${t.id}" min="0" placeholder="Punten" inputmode="numeric"></label>`:lijst(t,t.type==='round'?ROUND_OPTIONS:FINAL_OPTIONS)).join('');
-  const st=(career&&career.standings&&career.standings[document.getElementById('standing-season').value])||{};
-  league.trophies.forEach(t=>{document.getElementById('pos-'+t.id).value=st[t.id]||'';if(t.type==='pos')document.getElementById('pts-'+t.id).value=st[t.id+'_pts']||'';});
+/* eindstand:begin (getest in tests/eindstand.test.js) */
+// Leest punten en behaalde rondes uit je eigen wedstrijden van een seizoen. Alleen je positie staat daar niet in.
+function leesEindstand(c,seizoen,prijzen,hoofd){
+  const ms=(c.matches||[]).filter(m=>m.season===seizoen&&(m.home===c.team||m.away===c.team)),uit={};
+  if(!ms.length)return uit;
+  prijzen.forEach(t=>{
+    const eigen=ms.filter(m=>m.comp===(t.type==='pos'?hoofd:t.label));
+    if(t.type==='pos'){if(eigen.length)uit[t.id+'_pts']=String(eigen.reduce((n,m)=>n+{win:3,draw:1,loss:0}[matchOutcome(m,c.team)],0));return;}
+    if(!eigen.length){uit[t.id]='Niet deelgenomen';return;}
+    // De verste ronde telt; bij een supercup de hoogste speeldag. Gelijk zonder penalty's: dan weten we de winnaar niet.
+    const ronde=m=>String(m.round||'').replace(/ (heen|terug|speeldag \d+)$/,''),ver=m=>t.type==='final'?-(m.day||0):ronde(m)==='Finale'?0:ROUND_OPTIONS.indexOf(ronde(m))+1||99;
+    const laatste=[...eigen].sort((a,b)=>ver(a)-ver(b))[0],u=matchOutcome(laatste,c.team);
+    uit[t.id]=t.type==='final'||ronde(laatste)==='Finale'?{win:'Winnaar',loss:t.type==='final'?'Verliezer':'Finalist',draw:''}[u]:ver(laatste)<99?ronde(laatste):'';
+  });
+  return uit;
+}
+/* eindstand:eind */
+function populateStandingInputs(opnieuw){const league=getLeague();const el=document.getElementById('standing-inputs');const lijst=(t,o)=>`<label class="veld">${esc(t.label)}<select id="pos-${t.id}"><option value="">Kies</option>${o.map(x=>`<option>${x}</option>`).join('')}</select></label>`;el.innerHTML=league.trophies.map(t=>t.type==='pos'?`<label class="veld">${esc(t.label)}, positie<input type="number" id="pos-${t.id}" min="1" max="${t.max}" placeholder="1-${t.max}" inputmode="numeric"></label><label class="veld">Punten<input type="number" id="pts-${t.id}" min="0" placeholder="Punten" inputmode="numeric"></label>`:lijst(t,t.type==='round'?ROUND_OPTIONS:FINAL_OPTIONS)).join('');
+  const sz=document.getElementById('standing-season').value,st=(career&&career.standings&&career.standings[sz])||{},auto=career?leesEindstand(career,sz,league.trophies,hoofdCompetitie(sz)):{};
+  // Wat je zelf hebt opgeslagen gaat voor, behalve als je vraagt om opnieuw uit te lezen.
+  const w=k=>(opnieuw&&auto[k]||st[k]||auto[k]||'');
+  league.trophies.forEach(t=>{document.getElementById('pos-'+t.id).value=w(t.id);if(t.type==='pos')document.getElementById('pts-'+t.id).value=w(t.id+'_pts');});
+  const anders=Object.keys(auto).some(k=>auto[k]&&st[k]&&auto[k]!==st[k]);
+  document.getElementById('standing-uitleg').textContent=!Object.keys(auto).length?'Nog geen wedstrijden in dit seizoen, vul het zelf in.':anders&&!opnieuw?'Wat je hebt opgeslagen is anders dan je wedstrijden zeggen.':'Uitgelezen uit je wedstrijden. Vul alleen je positie nog in en pas aan wat niet klopt.';
+  document.getElementById('standing-opnieuw').hidden=!anders||!!opnieuw;
 }
 function populatePlayers(){if(!career)return;const opties=[...career.players].sort((a,b)=>a.name.localeCompare(b.name)).map(p=>`<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.position)})</option>`).join('');['prog-player','chart-player'].forEach(id=>{const el=document.getElementById(id);const val=el.value;el.innerHTML=opties;if(career.players.some(p=>p.id===val))el.value=val;});if(currentTab==='progress')renderChart();}
 
