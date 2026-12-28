@@ -2,10 +2,10 @@
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const pak = r => html.match(r)[0];
-const { leesEindstand, LEAGUES, ROUND_OPTIONS } = new Function([
+const { leesEindstand, loopMee, LEAGUES, ROUND_OPTIONS } = new Function([
   pak(/const LEAGUES = \{[\s\S]*?\n\};/), pak(/const ROUND_OPTIONS = .*/), pak(/const EURO_COMPS = .*/),
   pak(/function matchOutcome\([\s\S]*?\n\}/), pak(/\/\* eindstand:begin[\s\S]*?\/\* eindstand:eind \*\//),
-  'return { leesEindstand, LEAGUES, ROUND_OPTIONS };'].join('\n'))();
+  'return { leesEindstand, loopMee, LEAGUES, ROUND_OPTIONS };'].join('\n'))();
 
 const T = 'Real Betis';
 const m = (comp, ronde, voor, tegen, x = {}) => ({ season: '27/28', comp, home: T, away: 'X', homeScore: voor, awayScore: tegen, penalties: null, day: typeof ronde === 'number' ? ronde : 0, round: typeof ronde === 'number' ? '' : ronde, ...x });
@@ -35,4 +35,10 @@ for (const [id, comp] of [['match-round', 'Champions League'], ['match-cup-round
     assert(ROUND_OPTIONS.includes(lees(m(comp, r, 1, 0))[comp === 'Copa del Rey' ? 'cup' : 'cl']), r);
 // elke prijs in elk land hoort bij een competitie die je bij een wedstrijd kunt kiezen
 for (const l of Object.values(LEAGUES)) for (const t of l.trophies) assert(t.type === 'pos' || l.comps.includes(t.label), t.label);
+// verder gespeeld na het opslaan: punten en rondes lopen mee, wat zelf hoger is ingevuld blijft staan
+const mee = (st, auto) => loopMee(st, auto, LEAGUES.es.trophies);
+assert.deepStrictEqual(mee({ league: '2', league_pts: '47', cl: 'Tussenronde', cup: 'Niet deelgenomen', super: 'Verliezer' }, { league_pts: '50', cl: 'Achtste finale', cup: 'Kwartfinale', super: 'Winnaar' }),
+  { league: '2', league_pts: '50', cl: 'Achtste finale', cup: 'Kwartfinale', super: 'Verliezer' });
+assert.deepStrictEqual(mee({ league_pts: '82', cl: 'Winnaar', europa: '' }, { league_pts: '9', cl: 'Kwartfinale', europa: 'Niet deelgenomen' }), { league_pts: '82', cl: 'Winnaar', europa: 'Niet deelgenomen' });
+assert.deepStrictEqual(mee({ league_pts: '82' }, {}), { league_pts: '82' });
 console.log('eindstand: ok');

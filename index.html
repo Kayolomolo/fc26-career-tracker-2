@@ -1750,14 +1750,26 @@ function leesEindstand(c,seizoen,prijzen,hoofd){
   });
   return uit;
 }
+// Speelde je na het opslaan verder, dan lopen de punten en rondes mee. Wat je zelf hoger hebt ingevuld blijft staan.
+function loopMee(st,auto,prijzen){
+  const uit={...st};
+  prijzen.forEach(t=>{
+    const k=t.type==='pos'?t.id+'_pts':t.id,plek=x=>{const i=ROUND_OPTIONS.indexOf(x);return i<0?99:i;};
+    if(auto[k]&&(t.type==='pos'?+auto[k]>(+st[k]||0):t.type==='final'?!st[k]||st[k]==='Niet deelgenomen':plek(auto[k])<plek(st[k])))uit[k]=auto[k];
+  });
+  return uit;
+}
 /* eindstand:eind */
+const eindstandVan=s=>career.standings&&career.standings[s]&&loopMee(career.standings[s],leesEindstand(career,s,getLeague().trophies,hoofdCompetitie(s)),getLeague().trophies);
 function populateStandingInputs(opnieuw){const league=getLeague();const el=document.getElementById('standing-inputs');const lijst=(t,o)=>`<label class="veld">${esc(t.label)}<select id="pos-${t.id}"><option value="">Kies</option>${o.map(x=>`<option>${x}</option>`).join('')}</select></label>`;el.innerHTML=league.trophies.map(t=>t.type==='pos'?`<label class="veld">${esc(t.label)}, positie<input type="number" id="pos-${t.id}" min="1" max="${t.max}" placeholder="1-${t.max}" inputmode="numeric"></label><label class="veld">Punten<input type="number" id="pts-${t.id}" min="0" placeholder="Punten" inputmode="numeric"></label>`:lijst(t,t.type==='round'?ROUND_OPTIONS:FINAL_OPTIONS)).join('');
-  const sz=document.getElementById('standing-season').value,st=(career&&career.standings&&career.standings[sz])||{},auto=career?leesEindstand(career,sz,league.trophies,hoofdCompetitie(sz)):{};
+  const sz=document.getElementById('standing-season').value,st=(career&&eindstandVan(sz))||{},auto=career?leesEindstand(career,sz,league.trophies,hoofdCompetitie(sz)):{};
   // Wat je zelf hebt opgeslagen gaat voor, behalve als je vraagt om opnieuw uit te lezen.
   const w=k=>(opnieuw&&auto[k]||st[k]||auto[k]||'');
   league.trophies.forEach(t=>{document.getElementById('pos-'+t.id).value=w(t.id);if(t.type==='pos')document.getElementById('pts-'+t.id).value=w(t.id+'_pts');});
   const anders=Object.keys(auto).some(k=>auto[k]&&st[k]&&auto[k]!==st[k]);
-  document.getElementById('standing-uitleg').textContent=!Object.keys(auto).length?'Nog geen wedstrijden in dit seizoen, vul het zelf in.':anders&&!opnieuw?'Wat je hebt opgeslagen is anders dan je wedstrijden zeggen.':'Uitgelezen uit je wedstrijden. Vul alleen je positie nog in en pas aan wat niet klopt.';
+  const comp=career&&hoofdCompetitie(sz),n={win:0,draw:0,loss:0},geteld=career?career.matches.filter(m=>m.season===sz&&m.comp===comp&&(m.home===career.team||m.away===career.team)):[];
+  geteld.forEach(m=>{n[matchOutcome(m,career.team)]++;});
+  document.getElementById('standing-uitleg').textContent=(geteld.length?`Geteld in ${comp}: ${n.win} gewonnen, ${n.draw} gelijk, ${n.loss} verloren, dus ${n.win*3+n.draw} punten. `:'')+(!Object.keys(auto).length?'Nog geen wedstrijden in dit seizoen, vul het zelf in.':anders&&!opnieuw?'Wat je hebt opgeslagen is anders dan je wedstrijden zeggen.':'Uitgelezen uit je wedstrijden. Vul alleen je positie nog in en pas aan wat niet klopt.');
   document.getElementById('standing-opnieuw').hidden=!anders||!!opnieuw;
 }
 function populatePlayers(){if(!career)return;const opties=[...career.players].sort((a,b)=>a.name.localeCompare(b.name)).map(p=>`<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.position)})</option>`).join('');['prog-player','chart-player'].forEach(id=>{const el=document.getElementById(id);const val=el.value;el.innerHTML=opties;if(career.players.some(p=>p.id===val))el.value=val;});if(currentTab==='progress')renderChart();}
@@ -2057,7 +2069,7 @@ function renderStandings(){
   const gekozen=document.getElementById('view-standing-season').value;
   const seizoenen=[...career.seasons].reverse().filter(s=>!gekozen||s===gekozen);
   zetHtml(el,seizoenen.map(s=>{
-    const st=career.standings[s];
+    const st=eindstandVan(s);
     const prijzen=st?getLeague().trophies.map(t=>{
       const d=trophyDisplay(t,st[t.id],s);if(!d)return'';
       const pts=st[t.id+'_pts'],logo=compLogo(d.comp);
@@ -3232,7 +3244,7 @@ function renderSeasonReview(){
 
   const regel=(l,v,cls='')=>`<div class="lijn-rij"><span class="groei klein-uitleg">${l}</span><span class="waarde ${cls}">${v}</span></div>`;
   const duel=x=>`${esc(x.m.home)} ${x.m.homeScore}-${x.m.awayScore} ${esc(x.m.away)}`;
-  const st=(career.standings||{})[season];
+  const st=eindstandVan(season);
   const prijzen=st?getLeague().trophies.map(t=>{const d=trophyDisplay(t,st[t.id],season);return d?regel(esc(d.comp),esc(d.tekst),d.cls):'';}).join(''):'';
   const transfers=(career.transfers||[]).filter(t=>t.season===season);
   const uit=transfers.filter(t=>t.type==='sell'||t.type==='loan-out').length,inn=transfers.length-uit;
