@@ -529,6 +529,7 @@ input[type="number"].cijfer.klein{width:54px;height:44px;font-size:26px}
             <h3 id="club-kop"></h3>
             <div class="clubrij glij" id="club-keuze"></div>
           </section>
+          <div id="eerder" hidden></div>
         </div>
         <div class="stapel">
           <section class="card">
@@ -1664,6 +1665,18 @@ function updateTeamPickBtn(id){
   const btn=document.getElementById('btn-'+id),val=document.getElementById(id).value,kant=id==='match-home'?'Thuis':'Uit';
   btn.setAttribute('aria-pressed',id===_teamPickerTarget);
   btn.innerHTML=`<small>${kant}</small>`+(val?teamLogo(val,54)+`<span>${esc(val)}</span>`:'<span class="mag" style="width:54px;height:54px;color:#0A0A0C"><i class="fa-solid fa-question"></i></span><span>Kies een club</span>');
+  tekenEerder();
+}
+// Je eerdere wedstrijden tegen de gekozen club: open op de laptop, op de telefoon ingeklapt.
+function tekenEerder(){
+  const el=document.getElementById('eerder'),clubs=['match-home','match-away'].map(id=>document.getElementById(id).value);
+  const naam=career&&clubs.includes(career.team)&&clubs.find(n=>n!==career.team);
+  el.hidden=!naam;
+  if(!naam)return zetHtml(el,'');
+  const p=tegenstanderLijst(duelsMet(naam))[0],oud=el.querySelector('details');
+  const open=oud&&oud.dataset.naam===naam?oud.open:BREED.matches;
+  zetHtml(el,p?`<details class="tgr" data-naam="${esc(naam)}">${tegenKop(p,'Eerder tegen '+naam)}<div>${duelRijen(naam)}</div></details>`:`<section class="card klein-uitleg">Je speelde nog niet eerder tegen ${esc(naam)}.</section>`);
+  if(p)el.firstElementChild.open=open;
 }
 function kiesKant(id){
   _teamPickerTarget=id;
@@ -2083,6 +2096,7 @@ function renderTegenstanders(ms){
 /* ---- alle tegenstanders ---- */
 
 const wgv=p=>`<span class="wgv"><span class="w" aria-label="${p.w} gewonnen">${p.w}</span><span aria-label="${p.g} gelijk">${p.g}</span><span class="v" aria-label="${p.v} verloren">${p.v}</span></span>`;
+const tegenKop=(p,titel)=>`<summary>${mag(p.naam,50)}<span style="flex:1;min-width:0"><span class="tgr-naam">${esc(titel)}</span><span class="klein-uitleg">${p.n} ${p.n===1?'duel':'duels'}, goals ${p.voor}-${p.tegen}</span></span>${wgv(p)}<i class="fa-solid fa-chevron-down"></i></summary>`;
 function renderAlleTegenstanders(){
   const el=document.getElementById('tegen-lijst'),tel=document.getElementById('tegen-telling');
   tel.textContent='';
@@ -2096,7 +2110,7 @@ function renderAlleTegenstanders(){
     :((b[sort]-a[sort])||(b.n-a.n)||a.naam.localeCompare(b.naam)));
   if(!lijst.length)return zetHtml(el,'<div class="no-data">'+(totaal?'Geen clubs gevonden':'Nog geen wedstrijden gespeeld')+'</div>');
   tel.textContent=`${lijst.length} van ${totaal} ${totaal===1?'club':'clubs'}`;
-  zetHtml(el,lijst.map(p=>`<details class="tgr" data-naam="${esc(p.naam)}" ontoggle="if(this.open)zetHtml(this.lastElementChild,duelRijen(this.dataset.naam))"><summary>${mag(p.naam,50)}<span style="flex:1;min-width:0"><span class="tgr-naam">${esc(p.naam)}</span><span class="klein-uitleg">${p.n} ${p.n===1?'duel':'duels'}, goals ${p.voor}-${p.tegen}</span></span>${wgv(p)}<i class="fa-solid fa-chevron-down"></i></summary><div></div></details>`).join(''));
+  zetHtml(el,lijst.map(p=>`<details class="tgr" data-naam="${esc(p.naam)}" ontoggle="if(this.open)zetHtml(this.lastElementChild,duelRijen(this.dataset.naam))">${tegenKop(p,p.naam)}<div></div></details>`).join(''));
 }
 // Alle onderlinge duels met één club, uit alle seizoenen.
 function duelsMet(naam){return(career.matches||[]).filter(m=>(m.home===career.team&&m.away===naam)||(m.away===career.team&&m.home===naam));}
