@@ -158,8 +158,23 @@ input[type="color"]{flex:none;width:52px;height:48px;padding:3px;border:2px soli
 .lijnplus{position:absolute;top:52px;width:52px;height:52px;border-radius:50%;border:3px dashed var(--tekst);color:var(--tekst);display:grid;place-items:center;font-size:18px}
 .lijnuitleg{display:flex;justify-content:center;gap:18px;font-size:13px;color:var(--muted);font-weight:600}
 
-.match-card{background:var(--card);border-radius:20px;border-top:2px solid;overflow:hidden;display:flex;flex-direction:column;content-visibility:auto;contain-intrinsic-size:auto 210px}
-.mc-kop{padding:14px 12px 0;text-align:center;font-size:13px;color:var(--muted)}
+.match-card{display:grid;perspective:1300px;cursor:pointer;content-visibility:auto;contain-intrinsic-size:auto 210px;scroll-margin-top:12px}
+.match-card.los{content-visibility:visible;position:relative;z-index:1}
+.mc-draai{display:grid;min-width:0;transform-style:preserve-3d;transition:transform .6s cubic-bezier(.3,1.35,.5,1)}
+.om>.mc-draai{transform:rotateY(180deg)}
+.mc-voor,.mc-achter{grid-area:1/1;min-width:0;position:relative;overflow:hidden;background:var(--card);border-radius:20px;border-top:2px solid;display:flex;flex-direction:column;-webkit-backface-visibility:hidden;backface-visibility:hidden}
+/* De achterkant telt pas mee voor de hoogte als je hem ziet. */
+.mc-achter{transform:rotateY(180deg);height:0;min-height:100%}
+.om .mc-achter{height:auto}
+.mc-om{position:absolute;top:4px;right:4px;width:44px;height:44px;display:grid;place-items:center;color:var(--muted);font-size:15px}
+.mc-tip{padding:0 12px 10px;text-align:center;font-size:13px;color:var(--muted)}
+.mc-verhaal{padding:12px 16px 14px;font-size:15px;line-height:1.5;color:#D5D5DA;overflow-wrap:anywhere;white-space:pre-line}
+.mc-berichten{margin-top:auto;padding:0 12px 12px;display:grid;gap:8px;font-size:14px}
+.mc-berichten p{background:var(--card-2);border-radius:14px;padding:10px 12px;overflow-wrap:anywhere}
+.mc-berichten b{display:block;font-size:13px}
+.mc-achter .btn{margin:auto 12px 12px}
+@media(min-width:700px){.mc-verhaal{max-height:250px;overflow-y:auto}}
+.mc-kop{padding:14px 48px 0;text-align:center;font-size:13px;color:var(--muted)}
 .mc-kop b{display:block;margin-bottom:2px;font-size:13px;letter-spacing:.08em;text-transform:uppercase}
 .mc-duel{padding:14px 12px 8px;display:flex;align-items:center;text-align:center}
 .mc-duel .cl{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:600;font-size:14px;overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto}
@@ -171,10 +186,6 @@ input[type="color"]{flex:none;width:52px;height:48px;padding:3px;border:2px soli
 .W-k{color:var(--win)}.V-k{color:var(--loss)}
 .agg-result{margin:0 12px 10px;text-align:center;font-size:14px;font-weight:700;padding:8px;border-radius:12px;background:var(--card-2)}
 .agg-result.through{color:var(--win)}.agg-result.out{color:var(--loss)}.agg-result.tied{color:var(--warn)}
-.match-note{display:block;min-height:44px;width:calc(100% - 24px);margin:0 12px;padding:6px 0;
-  color:#D5D5DA;font-size:14px;text-align:left;overflow-wrap:anywhere}
-.match-note span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.match-note.show span{-webkit-line-clamp:none}
 .mc-knoppen{display:flex;gap:8px;margin-top:auto;padding:0 12px 12px}
 .mc-knoppen .reageer{margin-right:auto;height:44px;padding:0 14px;border-radius:14px;background:var(--card-2);display:flex;align-items:center;gap:7px;font-weight:600;font-size:14px}
 .reageer b{background:#F4F4F6;color:#0A0A0C;border-radius:9px;padding:1px 7px;font-size:12px}
@@ -1925,18 +1936,45 @@ function buildMatchCard(m,allMatches){
   }
   const logo=compLogo(m.comp),cl=n=>`<div class="cl">${teamLogo(n,46)}<span>${esc(n)}</span></div>`;
   const w=thema(m.comp);
-  return`<article class="match-card" style="border-color:${w.a}${EURO_COMPS.includes(m.comp)?`;background-image:linear-gradient(${w.tint},transparent 58%)`:''}">
+  const om=omgedraaid.has(m.id),rand=`border-color:${w.a}`;
+  return`<article class="match-card${om?' om los':''}" onclick="draaiKaart(event,this,${m.id})"><div class="mc-draai">
+    <div class="mc-voor"${om?' inert':''} style="${rand}${EURO_COMPS.includes(m.comp)?`;background-image:linear-gradient(${w.tint},transparent 58%)`:''}">
+    <button class="mc-om" aria-label="Draai de kaart om"><i class="fa-solid fa-rotate"></i></button>
     <div class="mc-kop"><b style="color:${w.tekst}">${esc(m.comp)}</b>${esc(rondeNaam(m))} | ${esc(m.season)}</div>
     <div class="mc-duel">${cl(m.home)}<div class="mc-stand"><b class="${u}-k">${m.homeScore}-${m.awayScore}</b><span>${penTekst(m)}</span>${logo?`<img src="${esc(logo)}" alt="">`:''}</div>${cl(m.away)}</div>
     ${aggHtml}
-    ${m.note?`<button class="match-note" onclick="this.classList.toggle('show')"><span>${esc(m.note)}</span></button>`:''}
+    ${m.note?'<div class="mc-tip">Tik voor het verhaal</div>':''}
     ${buildReactionsHtml(m.id)}
     <div class="mc-knoppen">
       <button class="reageer" onclick="openReacties(${m.id})"><i class="fa-regular fa-comment"></i>Reageren${(reactionsByMatch[m.id]||[]).length?`<b>${reactionsByMatch[m.id].length}</b>`:''}</button>
       ${isViewingFriend?'':`<button class="ico fav-btn ${m.favorite?'active':''}" aria-pressed="${!!m.favorite}" onclick="toggleFavorite(${m.id})" aria-label="Favoriet"><i class="fa-${m.favorite?'solid':'regular'} fa-heart"></i></button>
       <button class="ico" aria-label="Bewerken" onclick="editMatch(${m.id})"><i class="fa-solid fa-pen"></i></button><button class="ico" aria-label="Verwijderen" onclick="deleteMatch(${m.id})"><i class="fa-solid fa-trash"></i></button>`}
     </div>
-  </article>`;
+    </div>
+    <div class="mc-achter"${om?'':' inert'} style="${rand}">${om?achterkant(m):''}</div>
+  </div></article>`;
+}
+// Welke kaarten nu op hun achterkant liggen, zodat ze zo blijven als de lijst opnieuw getekend wordt.
+const omgedraaid=new Set();
+function achterkant(m){
+  const berichten=(reactionsByMatch[m.id]||[]).filter(r=>r.text);
+  return`<button class="mc-om" aria-label="Draai de kaart terug"><i class="fa-solid fa-rotate"></i></button>
+    <div class="mc-kop"><b style="color:${thema(m.comp).tekst}">${esc(m.home)} ${m.homeScore}-${m.awayScore} ${esc(m.away)}</b>${esc(rondeNaam(m))} | ${esc(m.season)}</div>
+    <div class="mc-verhaal">${m.note?esc(m.note):'Nog geen verhaal bij deze wedstrijd.'}</div>
+    ${berichten.length?`<div class="mc-berichten">${berichten.map(r=>`<p><b>${esc(r.reactorName||'Speler')}</b>${esc(r.text)}</p>`).join('')}</div>`:''}
+    ${m.note||isViewingFriend?'':`<button class="btn btn-outline" onclick="editMatch(${m.id})">Verhaal schrijven</button>`}`;
+}
+function draaiKaart(e,kaart,id){
+  const knop=e.target.closest('button');
+  if(knop&&!knop.classList.contains('mc-om'))return;
+  if(String(getSelection()))return;
+  const m=career&&career.matches.find(x=>x.id===id);if(!m)return;
+  const om=!omgedraaid.has(id),voor=kaart.querySelector('.mc-voor'),achter=kaart.querySelector('.mc-achter');
+  if(om){omgedraaid.add(id);achter.innerHTML=achterkant(m);}else omgedraaid.delete(id);
+  voor.inert=om;achter.inert=!om;
+  kaart.classList.add('los');kaart.offsetWidth;kaart.classList.toggle('om',om);
+  if(knop)(om?achter:voor).querySelector('.mc-om').focus({preventScroll:true});
+  if(!om&&kaart.getBoundingClientRect().top<0)kaart.scrollIntoView();
 }
 
 function toggleFavorite(id){
