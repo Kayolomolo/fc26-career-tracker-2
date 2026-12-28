@@ -10,7 +10,7 @@ const contrast = (a, b) => { const [x, y] = [kleur(a), kleur(b)].sort((p, q) => 
 const leesbaar = (w, naam) => {
   assert(contrast(w.a, w.ink) >= 4.5, naam + ': knoptekst');
   assert(contrast(w.tekst, '#1C1C1E') >= 4.5, naam + ': kleur op een kaart');
-  assert(contrast(w.kop, w.grond) >= 4.5, naam + ': kop op de wereld');
+  assert(contrast(w.tekst, '#0A0A0C') >= 4.5, naam + ': kop op de achtergrond');
 };
 
 // Elke competitie heeft een eigen wereld, en alles is leesbaar.

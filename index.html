@@ -14,7 +14,7 @@
 <style>
 :root{
   --bg:#0A0A0C; --card:#1C1C1E; --card-2:#2A2A2E; --line:#2C2C2F; --rand:#3A3A3F;
-  --text:#FFFFFF; --muted:#A8A8AE; --accent:#E63329; --op-accent:#fff; --tekst:#fff; --kop:#fff;
+  --text:#FFFFFF; --muted:#A8A8AE; --accent:#E63329; --op-accent:#fff; --tekst:#fff; --tint:rgba(230,51,41,.24);
   --win:#30D158; --loss:#FF6961; --warn:#FF9F0A;
   --gold:#FFD60A; --silver:#C7C7CC; --bronze:#D08A3E;
   --veer:cubic-bezier(.34,1.56,.64,1);
@@ -24,20 +24,22 @@ html,body{margin:0;padding:0}
 body{background:var(--bg);color:var(--text);color-scheme:dark;
   font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,sans-serif;
   font-size:15px;line-height:1.35}
+body::before{content:'';position:fixed;inset:0 0 auto 0;height:360px;pointer-events:none;
+  background:radial-gradient(120% 100% at 50% 0%,var(--tint) 0%,rgba(0,0,0,0) 72%)}
 button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
 button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #fff;outline-offset:2px}
 @media(hover:hover){button:hover{filter:brightness(1.12)}}
 h1,h2,h3,h4,p{margin:0}
 h2{font-size:20px;font-weight:700}
 .klein-uitleg{font-size:14px;color:var(--muted)}
-.pil{font-weight:600;padding:10px 14px;border-radius:15px;background:rgba(10,10,12,.8)}
+.pil{font-weight:600;padding:10px 14px;border-radius:15px;background:var(--card)}
 
 /* ---- geraamte ---- */
 .app{position:relative;overflow:hidden;min-height:100vh;flex:1;min-width:0}
 .binnen{position:relative;max-width:720px;margin:0 auto;padding:0 16px calc(116px + env(safe-area-inset-bottom))}
 header{height:60px;display:flex;align-items:center;gap:10px}
 header h1{flex:1;min-width:0;font-size:22px;font-weight:700;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.kopknop{flex:none;width:44px;height:44px;border-radius:15px;background:rgba(10,10,12,.72);display:grid;place-items:center;font-size:17px}
+.kopknop{flex:none;width:44px;height:44px;border-radius:15px;background:var(--card);display:grid;place-items:center;font-size:17px}
 .zij{display:none}
 .panel{display:none}
 .panel.active{display:flex;flex-direction:column;gap:14px}
@@ -47,7 +49,7 @@ header h1{flex:1;min-width:0;font-size:22px;font-weight:700;letter-spacing:-.02e
 .raster{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:12px}
 .twee{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .no-data{background:var(--card);border-radius:20px;color:var(--muted);text-align:center;padding:24px 16px;font-size:14px;grid-column:1/-1}
-.viewing-banner{background:rgba(10,10,12,.84);border:2px solid #fff;border-radius:18px;padding:10px 12px 10px 16px;margin-bottom:14px;
+.viewing-banner{background:var(--card);border:2px solid #fff;border-radius:18px;padding:10px 12px 10px 16px;margin-bottom:14px;
   display:flex;align-items:center;gap:10px;font-weight:600}
 .viewing-banner span:first-child{flex:1}
 .sync-status{position:fixed;left:16px;right:16px;bottom:calc(104px + env(safe-area-inset-bottom));z-index:150;text-align:center;
@@ -62,23 +64,6 @@ header h1{flex:1;min-width:0;font-size:22px;font-weight:700;letter-spacing:-.02e
 .tabbtn i{font-size:18px}
 .tabbtn.active{background:#2C2C30;color:var(--tekst)}
 
-/* ---- de wereld van een competitie ---- */
-.wereld{position:absolute;left:0;top:0;right:0;height:250px;overflow:hidden}
-.wereld.hoog{height:440px}
-.w-laag{position:absolute;inset:0 0 4px;overflow:hidden;animation:wereld .6s ease-out}
-.w-schuif{position:absolute;inset:0 -200px 0 -90px;animation:schuif 9s linear infinite}
-.w-ring{position:absolute;left:calc(50% - 450px);top:-190px;width:900px;height:900px;border-radius:50%;animation:puls 8s ease-in-out infinite}
-.w-ster{position:absolute;inset:0;background-size:390px 470px;animation:fonkel 4s ease-in-out infinite}
-.w-slinger{position:absolute;inset:0 -20px;background-repeat:repeat-x;background-size:390px 470px;transform-origin:50% 0;animation:wapper 5s ease-in-out infinite}
-.w-slinger+.w-slinger{animation-duration:6.5s}
-.w-club{position:absolute;left:-120px;top:66px;opacity:.2;transform:rotate(-10deg);display:none}
-.wereld.hoog .w-club{display:block}
-.wereld::after{content:'';position:absolute;left:-2px;right:-2px;bottom:-1px;height:150px;background:linear-gradient(rgba(10,10,12,0),#0A0A0C 94%)}
-@keyframes wereld{from{clip-path:circle(0 at 50% 70%)}to{clip-path:circle(150% at 50% 70%)}}
-@keyframes schuif{to{transform:translateX(-78px)}}
-@keyframes puls{from{transform:scale(.94)}50%{transform:scale(1.03)}to{transform:scale(.94)}}
-@keyframes fonkel{50%{opacity:.25}}
-@keyframes wapper{50%{transform:skewX(1.5deg) translateY(5px)}}
 @keyframes vanr{from{transform:translateX(70px) rotate(3deg);opacity:0}}
 @keyframes vanl{from{transform:translateX(-70px) rotate(-3deg);opacity:0}}
 
@@ -142,12 +127,12 @@ input[type="color"]{flex:none;width:52px;height:48px;padding:3px;border:2px soli
 
 /* ---- wedstrijden ---- */
 .career-bar{display:flex;gap:8px;flex-wrap:wrap}
-.career-chip{height:48px;padding:0 16px 0 12px;border-radius:16px;background:rgba(10,10,12,.78);border:2px solid transparent;display:flex;align-items:center;gap:9px;font-weight:600}
+.career-chip{height:48px;padding:0 16px 0 12px;border-radius:16px;background:var(--card);border:2px solid transparent;display:flex;align-items:center;gap:9px;font-weight:600}
 .career-chip[aria-pressed="true"]{border-color:#fff}
 .career-chip.plus{width:48px;padding:0;justify-content:center}
 .held{min-height:238px;margin:0 -16px;overflow:hidden}
 .held>div{padding:8px 16px 0;text-align:center}
-.held .comp{font-size:17px;font-weight:800;color:var(--kop)}
+.held .comp{font-size:17px;font-weight:800;color:var(--tekst)}
 .held .ronde{font-weight:600}
 .duel{display:flex;align-items:center;justify-content:space-between;margin-top:12px}
 .duel .cl{width:104px;display:flex;flex-direction:column;align-items:center;gap:8px;font-weight:700;line-height:1.2;overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto}
@@ -203,7 +188,7 @@ input[type="color"]{flex:none;width:52px;height:48px;padding:3px;border:2px soli
 /* ---- wedstrijd toevoegen ---- */
 .stand-bord{display:flex;align-items:flex-start;gap:10px;text-align:center}
 .kant{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:10px}
-.team-pick-btn{width:100%;min-height:128px;padding:12px 4px 10px;border-radius:18px;background:rgba(10,10,12,.72);border:2px solid transparent;
+.team-pick-btn{width:100%;min-height:128px;padding:12px 4px 10px;border-radius:18px;background:var(--card);border:2px solid transparent;
   display:flex;flex-direction:column;align-items:center;gap:8px;font-weight:700;overflow-wrap:anywhere}
 .team-pick-btn[aria-pressed="true"]{border-color:#fff}
 .team-pick-btn small{font-size:13px;font-weight:600}
@@ -233,8 +218,8 @@ input[type="number"].cijfer.klein{width:54px;height:44px;font-size:26px}
 
 /* ---- opstelling ---- */
 .bord-kop{display:flex;align-items:stretch;gap:8px;min-height:48px}
-.bord-kop p{flex:1;padding:5px 12px;border-radius:15px;background:rgba(10,10,12,.8);font-weight:600;font-size:14px;display:flex;align-items:center}
-.bord-kop button{flex:none;padding:0 14px;border-radius:15px;background:rgba(10,10,12,.8);font-weight:600}
+.bord-kop p{flex:1;padding:5px 12px;border-radius:15px;background:var(--card);font-weight:600;font-size:14px;display:flex;align-items:center}
+.bord-kop button{flex:none;padding:0 14px;border-radius:15px;background:var(--card);font-weight:600}
 .pitch{position:relative;width:100%;max-width:430px;margin:0 auto;aspect-ratio:358/560;border-radius:20px;background:repeating-linear-gradient(#174534 0 64px,#143D2E 64px 128px)}
 .pitch>svg{position:absolute;inset:0;width:100%;height:100%}
 .krijt{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:69}
@@ -437,10 +422,6 @@ input[type="number"].cijfer.klein{width:54px;height:44px;font-size:26px}
   .naast{grid-template-columns:minmax(0,1fr) 380px;gap:16px}
   .stats-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
   .stats-grid.drie{grid-template-columns:repeat(6,minmax(0,1fr))}
-  .wereld .w-slinger+.w-slinger{display:none}
-  .w-ring{left:calc(50% - 1100px);top:-840px;width:2200px;height:2200px}
-  .w-club{left:-60px;top:20px}
-  .w-club .team-logo{width:400px!important;height:400px!important}
   .held{min-height:286px;margin:0 -28px}
   .held>div{padding-top:0}
   .held .comp{font-size:22px}
@@ -487,7 +468,6 @@ input[type="number"].cijfer.klein{width:54px;height:44px;font-size:26px}
   <div id="main-app" style="display:none">
     <nav class="zij" id="zij" aria-label="Menu"></nav>
     <main class="app">
-    <div class="wereld" id="wereld" aria-hidden="true"><div id="w-achter"></div><div class="w-club" id="w-club"></div></div>
     <div class="binnen">
     <header>
       <button class="kopknop" id="terug" aria-label="Terug" onclick="switchTab(currentTab==='nieuw'?'matches':'meer')"><i class="fa-solid fa-chevron-left"></i></button>
@@ -804,7 +784,7 @@ input[type="number"].cijfer.klein{width:54px;height:44px;font-size:26px}
 
     <!-- Competitiekleuren -->
     <div class="panel" id="panel-compkleuren">
-      <p class="pil">Kies een kleur en de hele wereld van die competitie kleurt mee.</p>
+      <p class="pil">Kies een kleur. De knoppen en wedstrijdkaarten van die competitie kleuren mee.</p>
       <div class="raster" id="compkleuren-lijst"></div>
     </div>
 
@@ -1635,20 +1615,17 @@ const inktOp=h=>HEX.test(h)&&licht(rgb(h))>.186?'#0A0A0C':'#FFFFFF';
 const dof=(h,doel)=>{const c=rgb(h);let f=1;while(licht(c.map(v=>v*f))>doel&&f>.05)f-=.02;return'rgb('+c.map(v=>Math.round(v*f)).join(',')+')';};
 const helder=h=>{let c=rgb(h);while(licht(c)<.42)c=c.map(v=>Math.round(v+(255-v)*.1));return'rgb('+c.join(',')+')';};
 function maakWereld(soort,a,grond=a){
-  const w={soort,a,ink:inktOp(a),tekst:helder(a),kop:helder(a)};
+  const w={a,ink:inktOp(a),tekst:helder(a),tint:`rgba(${rgb(a).join(',')},.24)`};
   if(soort==='banen'||soort==='ruiten'){
     const x=dof(grond,.115),y=dof(grond,.07);
-    const p=soort==='banen'?b=>`repeating-linear-gradient(118deg,${x} 0 ${b}px,${y} ${b}px ${b*2}px)`:b=>`conic-gradient(${x} 25%,${y} 0 50%,${x} 0 75%,${y} 0) 0 0/${b}px ${b}px`;
-    w.grond=y;w.kop='#FFFFFF';w.patroon=p(soort==='banen'?34.435:78);w.kaart=p(soort==='banen'?16:26);
+    w.kaart=soort==='banen'?`repeating-linear-gradient(118deg,${x} 0 16px,${y} 16px 32px)`:`conic-gradient(${x} 25%,${y} 0 50%,${x} 0 75%,${y} 0) 0 0/26px 26px`;
   }else if(soort==='sterren'){
-    w.grond=dof(grond,.013);
-    w.kaart=`radial-gradient(circle at 12px 9px,${w.tekst} 0 1.8px,transparent 2.4px) 0 0/34px 26px,radial-gradient(circle at 27px 20px,#FFF 0 1.2px,transparent 1.8px) 0 0/34px 26px,${w.grond}`;
+    w.kaart=`radial-gradient(circle at 12px 9px,${w.tekst} 0 1.8px,transparent 2.4px) 0 0/34px 26px,radial-gradient(circle at 27px 20px,#FFF 0 1.2px,transparent 1.8px) 0 0/34px 26px,${dof(grond,.013)}`;
   }else if(soort==='slingers'){
-    w.grond=dof(grond,.026);
-    w.kaart=`conic-gradient(from -30deg at 50% 100%,${a} 60deg,transparent 0) 0 0/26px 21px repeat-x,${w.grond}`;
+    w.kaart=`conic-gradient(from -30deg at 50% 100%,${a} 60deg,transparent 0) 0 0/26px 21px repeat-x,${dof(grond,.026)}`;
   }else{
-    const x=dof(grond,.016),y=dof(grond,.045);w.grond=x;
-    w.patroon=`repeating-radial-gradient(circle,${x} 0 28px,${y} 28px 56px)`;w.kaart=`repeating-radial-gradient(circle at 50% 300%,${x} 0 9px,${y} 9px 18px)`;
+    const x=dof(grond,.016),y=dof(grond,.045);
+    w.kaart=`repeating-radial-gradient(circle at 50% 300%,${x} 0 9px,${y} 9px 18px)`;
   }
   return w;
 }
@@ -1657,19 +1634,6 @@ function wereldVan(comp,eigenKleur){
   return HEX.test(eigenKleur||'')?maakWereld(soort,eigenKleur):maakWereld(soort,a,grond);
 }
 /* werelden:eind */
-const svgAchter=(b,h)=>`background-image:url('data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="390" height="${h}">${b}</svg>`)}')`;
-function sterrenLagen(a){
-  const ster=(x,y,r)=>'M'+Array.from({length:10},(_,i)=>{const q=i%2?r*.42:r,h=Math.PI*(i/5-.5);return(x+q*Math.cos(h)).toFixed(1)+' '+(y+q*Math.sin(h)).toFixed(1);}).join('L')+'Z';
-  return[['#FFFFFF',1,3,3],[a,1,5,4],[a,.45,9,5],['#FFFFFF',.7,4,3.5],[a,.3,14,6]].map(([k,o,r,t],g)=>{
-    let d='';for(let i=g;i<34;i+=5)d+=ster((i*97+23)%362+14,(i*61+14)%440+14,r);
-    return`<div class="w-ster" style="animation-duration:${t}s;${svgAchter(`<path d="${d}" fill="${k}" fill-opacity="${o}"/>`,470)}"></div>`;}).join('');
-}
-function slingerLagen(a){
-  return[[46,34],[296,16]].map(([y,zak])=>{
-    const yy=x=>y+zak*(1-((x-195)/195)**2);let vlag=['',''];
-    for(let i=0;i<12;i++){const x=1+i*32.5;vlag[i%2]+=`M${x} ${yy(x).toFixed(1)}L${x+25} ${yy(x+25).toFixed(1)}L${x+12.5} ${(yy(x+12)+30).toFixed(1)}Z`;}
-    return`<div class="w-slinger" style="${svgAchter(`<path d="M0 ${y}Q195 ${y+zak*2} 390 ${y}" fill="none" stroke="#FFF" stroke-opacity=".6" stroke-width="2"/><path d="${vlag[1]}" fill="${a}"/><path d="${vlag[0]}" fill="#FFF" fill-opacity=".85"/>`,470)}"></div>`;}).join('');
-}
 // Witte tekst, behalve op lichte kleuren zoals het groen van de Premier League.
 function thema(c){return wereldVan(c,data.compKleuren&&data.compKleuren[c]);}
 // De competitie (geen beker, schaal of oefenduel) waarin je in dit seizoen het meest speelde.
@@ -1678,7 +1642,7 @@ function hoofdCompetitie(seizoen){
   (career.matches||[]).forEach(m=>{if(m.season===seizoen&&['banen','ruiten','ringen'].includes((THEMAS[m.comp]||[])[0])&&getCompType(m.comp)==='league'&&m.comp!=='Vriendschappelijk')tel[m.comp]=(tel[m.comp]||0)+1;});
   return Object.keys(tel).sort((a,b)=>tel[b]-tel[a])[0]||getLeague().comps[0];
 }
-// De wereld volgt de wedstrijd die je bekijkt of invult.
+// De kleur volgt de wedstrijd die je bekijkt of invult.
 function huidigeComp(){
   if(currentTab==='nieuw')return document.getElementById('match-comp').value;
   const {lijst,i}=lijnNu();
@@ -1686,12 +1650,7 @@ function huidigeComp(){
 }
 function applyTheme(){
   const w=thema(huidigeComp()),s=document.documentElement.style;
-  s.setProperty('--accent',w.a);s.setProperty('--op-accent',w.ink);s.setProperty('--tekst',w.tekst);s.setProperty('--kop',w.kop);
-  const club=career&&data.teams.find(t=>t.name===career.team&&t.logo);
-  document.getElementById('wereld').classList.toggle('hoog',currentTab==='matches');
-  // Apart van het clublogo, anders begint de achtergrond opnieuw als dat logo wisselt.
-  zetHtml(document.getElementById('w-achter'),`<div class="w-laag" style="background:${w.grond}">${w.soort==='sterren'?sterrenLagen(w.a):w.soort==='slingers'?slingerLagen(w.a):`<div class="${w.soort==='ringen'?'w-ring':'w-schuif'}" style="background:${w.patroon}"></div>`}</div>`);
-  zetHtml(document.getElementById('w-club'),club?teamLogo(club.name,300):'');
+  s.setProperty('--accent',w.a);s.setProperty('--op-accent',w.ink);s.setProperty('--tekst',w.tekst);s.setProperty('--tint',w.tint);
 }
 function switchCareer(id){data.activeCareerId=id;career=data.careers.find(c=>c.id===id)||null;save();applyTheme();renderCareerBar();refreshAll();}
 function deleteCareer(id){if(isViewingFriend)return;if(!confirm('Career mode verwijderen?'))return;data.careers=data.careers.filter(c=>c.id!==id);if(data.activeCareerId===id){data.activeCareerId=data.careers[0]?.id||null;career=data.careers[0]||null;}save();applyTheme();renderCareerBar();refreshAll();}
