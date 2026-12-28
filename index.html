@@ -7,10 +7,10 @@
 <link rel="icon" type="image/jpeg" href="logo.jpg">
 <link rel="apple-touch-icon" href="logo.jpg">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-app-compat.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-auth-compat.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-firestore-compat.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous">
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-app-compat.js" integrity="sha384-AQ3POAMqIhwS81FrUH95ekxqBZHeP5tG2JfEL3+7GuTtfRLWnrRh32UxwzM+//A9" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-auth-compat.js" integrity="sha384-TnlRYaR4JYz/lpaGuaiU61PjNberSA4vjLjtF+oRC/IkohkJqnWxw5EmDSOt1vA1" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-firestore-compat.js" integrity="sha384-qn4Jh88HhJA8dplNQyGjOh9OGI4izVhrfj/qIFgaKcdgOE06pXqIKGlsCILZcLAC" crossorigin="anonymous"></script>
 <style>
 :root{
   --bg:#0A0A0C; --card:#1C1C1E; --card-2:#2A2A2E; --line:#2C2C2F; --rand:#3A3A3F;
@@ -959,7 +959,7 @@ let currentUserId = null;
 let isViewingFriend = false;
 let saveTimeout = null;
 let viewingUid = null;
-let reactionsByMatch = {};
+let reactionsByMatch = Object.create(null); // geen ingebouwde namen zoals "constructor"
 let unsubscribeReactions = null;
 const REACTION_EMOJIS = ['❤️','🔥','😂','😢','💪'];
 
@@ -1158,10 +1158,10 @@ async function loadUserData(uid, name) {
 
 function startReactionsSync(uid) {
   if (unsubscribeReactions) unsubscribeReactions();
-  reactionsByMatch = {};
+  reactionsByMatch = Object.create(null);
   unsubscribeReactions = db.collection('reactions').where('ownerUid', '==', uid)
     .onSnapshot(snap => {
-      reactionsByMatch = {};
+      reactionsByMatch = Object.create(null);
       snap.forEach(doc => {
         const r = doc.data();
         r.id = doc.id;
@@ -1213,7 +1213,7 @@ function tekenReacties(){
   if(!overlay||_reactieMatch===null)return;
   const lijst=reactionsByMatch[_reactieMatch]||[];
   const mijn=new Set(lijst.filter(r=>r.reactorUid===currentUserId&&r.emoji).map(r=>r.emoji));
-  const tel={};
+  const tel=Object.create(null);
   lijst.filter(r=>r.emoji).forEach(r=>{tel[r.emoji]=(tel[r.emoji]||0)+1;});
   const extra=Object.keys(tel).filter(e=>!REACTION_EMOJIS.includes(e));
   const emojis=REACTION_EMOJIS.concat(extra);
@@ -1266,7 +1266,7 @@ function addCustomReaction(matchId) {
 
 function buildReactionsHtml(matchId) {
   const list = reactionsByMatch[matchId] || [];
-  const counts = {};
+  const counts = Object.create(null);
   list.filter(r => r.emoji).forEach(r => { counts[r.emoji] = (counts[r.emoji] || 0) + 1; });
   const berichten = list.filter(r => r.text).length;
   const delen = Object.keys(counts).map(e => `<span>${esc(e)}${counts[e] > 1 ? `<b>${counts[e]}</b>` : ''}</span>`);
@@ -1408,7 +1408,7 @@ function setSyncStatus(msg) {
 // zetten worden vervangen door tekens die er hetzelfde uitzien.
 function schoon(x, sleutel) {
   if (typeof x === 'string') return sleutel === 'id' ? x.replace(/[^\w-]/g, '') : x.replace(/</g, '‹').replace(/>/g, '›').replace(/"/g, '”');
-  if (Array.isArray(x)) return x.map(v => schoon(v));
+  if (Array.isArray(x)) return x.map(v => schoon(v, sleutel));
   if (x && typeof x === 'object') return Object.fromEntries(Object.entries(x).map(([k, v]) => [schoon(k), schoon(v, k)]));
   return x;
 }
@@ -1418,7 +1418,10 @@ async function fetchUsersWithData(forceRefresh) {
   const snap = await db.collection('users').get();
   const results = await Promise.all(snap.docs.map(async doc => {
     const dataDoc = await db.collection('users').doc(doc.id).collection('data').doc('main').get();
-    return { uid: doc.id, name: doc.data().name || 'Onbekend', data: dataDoc.exists ? schoon(dataDoc.data()) : null };
+    let d = dataDoc.exists ? schoon(dataDoc.data()) : null;
+    // Eén account met kapotte gegevens mag het leaderboard niet voor iedereen breken.
+    try { calcStatsForData(d); } catch(e) { d = null; }
+    return { uid: doc.id, name: String(doc.data().name || 'Onbekend'), data: d };
   }));
   _usersDataCache = results;
   _usersDataCacheAt = Date.now();
@@ -1432,7 +1435,7 @@ async function loadFriends() {
     const snap = await db.collection('users').get();
     let html = '';
     snap.forEach(doc => {
-      const naam = doc.data().name || 'Onbekend';
+      const naam = String(doc.data().name || 'Onbekend');
       if (doc.id === currentUserId) return;
       html += `<button class="vriend" onclick="viewFriend('${jsAttr(doc.id)}','${jsAttr(naam)}')">${mensPop(naam, 56)}<span class="groei"><b>${esc(naam)}</b>Tik om career modes te bekijken</span><i class="fa-solid fa-chevron-right"></i></button>`;
     });
@@ -1465,7 +1468,9 @@ async function viewFriend(uid, name) {
     setSyncStatus('Bekijkt data van ' + name);
     switchTab('matches');
   } catch(e) {
+    console.error(e);
     alert('Kon data niet laden');
+    if (isViewingFriend) await stopViewing();
   }
 }
 
@@ -3444,7 +3449,7 @@ function doImport(){
 
   function processImport(jsonStr){
     try {
-      const imported = JSON.parse(jsonStr);
+      const imported = schoon(JSON.parse(jsonStr)); // het bestand kan van een ander komen
       if(!imported||!(Array.isArray(imported.careers)||Array.isArray(imported.teams))) return alert('In dit bestand staan geen careers of teams.');
       const vervang=document.getElementById('import-vervang').checked;
       if(vervang)makeSeasonSnapshot('voor importeren');
